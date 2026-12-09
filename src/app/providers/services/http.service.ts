@@ -8,7 +8,7 @@ import { Injectable, inject } from '@angular/core';
 import { firstValueFrom, timer } from 'rxjs';
 import { retry, timeout as rxTimeout } from 'rxjs/operators';
 import { environment } from '../../../environments/environment';
-import { JwtService } from './jwt.service';
+import { JwtService } from '../storage/jwt.service';
 import { ResponseModel } from '../../models/model';
 
 export interface RequestOptions {

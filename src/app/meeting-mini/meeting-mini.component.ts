@@ -1,13 +1,13 @@
 import { afterNextRender, AfterViewInit, Component, effect, ElementRef, HostListener, OnInit, signal, ViewChild } from '@angular/core';
 import { Room } from 'livekit-client';
-import { LocalService } from '../providers/services/local.service';
+import { LocalService } from '../providers/storage/local.service';
 import { CommonModule } from '@angular/common';
 import { MediaPermissions, MediaPermissionsService } from '../providers/services/media-permission.service';
 import { Observable } from 'rxjs';
 import { VideoComponent } from '../video/video.component';
 import { AudioComponent } from '../audio/audio.component';
 import { NgbTooltipModule } from '@ng-bootstrap/ng-bootstrap';
-import { User } from '../models/model';
+import { SessionUser } from '../models/model';
 import { MeetingService } from '../meeting/meeting.service';
 import { RoomService } from '../providers/services/room.service';
 
@@ -30,7 +30,7 @@ export class MeetingMiniComponent implements OnInit, AfterViewInit {
   private origLeft = 0;
   private origTop = 0;
   userName: string = null;
-  private user: User = null;
+  private user: SessionUser = null;
   permissions$: Observable<MediaPermissions>;
   room = signal<Room | undefined>(undefined);
 

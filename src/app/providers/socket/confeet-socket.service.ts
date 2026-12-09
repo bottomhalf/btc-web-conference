@@ -1,13 +1,26 @@
-import { Injectable, signal } from '@angular/core';
+import { Injectable, inject, signal } from '@angular/core';
 import { filter, map, Observable, Subject, takeUntil, BehaviorSubject } from 'rxjs';
-import { User } from '../../models/model';
-import { Conversation } from '../../components/global-search/search.models';
+import { SessionUser } from '../../models/model';
+import {
+    Conversation,
+    ErrorPayload,
+    Message,
+    MessageDelivered,
+    MessageSeen,
+    MessageTransition,
+    PongPayload,
+    TypingIndicator,
+    WsEvent,
+} from '../../models/chat.model';
 import { environment } from '../../../environments/environment';
+import { DbStore, IndexedDbService } from '../storage/indexed-db.service';
+import { MessageRecord } from '../storage/chat-db.service';
 
 @Injectable({
     providedIn: 'root',
 })
 export class ConfeetSocketService {
+    private readonly idb = inject(IndexedDbService);
     private ws: WebSocket | null = null;
     private messageSubject = new Subject<WsEvent>();
     private isConnectedSubject = new BehaviorSubject<boolean>(false);
@@ -21,7 +34,7 @@ export class ConfeetSocketService {
     userTyping$: Observable<TypingIndicator>;
     error$: Observable<ErrorPayload>;
     pong$: Observable<PongPayload>;
-    initUserList$: Observable<User[]>;
+    initUserList$: Observable<SessionUser[]>;
     messageReacted$: Observable<any>;
     userStatus$: Observable<any>;
     checkStatus$: Observable<any>;
@@ -29,7 +42,9 @@ export class ConfeetSocketService {
     currentConversation = signal<Conversation | null>(null);
     currentConversationId = signal<string | null>(null);
 
-    private reconnectInterval = 3000;
+    private readonly baseReconnectDelayMs = 1000;
+    private readonly maxReconnectDelayMs = 30000;
+    private reconnectAttempts = 0;
     private heartbeatInterval = environment.heartbeatInterval; // 30 seconds
     private heartbeatTimer: ReturnType<typeof setInterval> | null = null;
     private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
@@ -46,11 +61,33 @@ export class ConfeetSocketService {
         this.userTyping$ = this.onEvent<TypingIndicator>(WsEvents.USER_TYPING);
         this.error$ = this.onEvent<ErrorPayload>(WsEvents.ERROR);
         this.pong$ = this.onEvent<PongPayload>(WsEvents.PONG);
-        this.initUserList$ = this.onEvent<User[]>(WsEvents.INIT_USERLIST);
+        this.initUserList$ = this.onEvent<SessionUser[]>(WsEvents.INIT_USERLIST);
         this.messageReacted$ = this.onEvent<any>(WsEvents.MESSAGE_REACTED);
         this.userStatus$ = this.onEvent<any>(WsEvents.USER_STATUS);
         this.checkStatus$ = this.onEvent<any>(WsEvents.CHECK_STATUS);
-        console.log(this.initUserList$)
+        if (typeof window !== 'undefined') {
+            window.addEventListener('online', this.handleBrowserOnline);
+        }
+    }
+
+    private handleBrowserOnline = (): void => {
+        this.reconnectNow();
+    };
+
+    reconnectNow(): void {
+        if (this.isExplicitDisconnect || !this.url || !this.senderId) return;
+        if (this.ws && (this.ws.readyState === WebSocket.OPEN || this.ws.readyState === WebSocket.CONNECTING)) {
+            return;
+        }
+        this.reconnectAttempts = 0;
+        this.stopReconnectTimer();
+        this.initSocket();
+    }
+
+    private computeReconnectDelayMs(): number {
+        const exp = Math.min(this.maxReconnectDelayMs, this.baseReconnectDelayMs * Math.pow(2, this.reconnectAttempts));
+        const jitter = Math.round(exp * Math.random() * 0.25);
+        return exp + jitter;
     }
 
     connect(url: string, senderId: string) {
@@ -79,6 +116,7 @@ export class ConfeetSocketService {
                 return;
             }
             console.log('WS connected');
+            this.reconnectAttempts = 0;
             this.sendPing(this.senderId);
             this.startHeartbeat(this.senderId);
 
@@ -108,9 +146,11 @@ export class ConfeetSocketService {
             this.ws = null;
 
             if (!this.isExplicitDisconnect) {
-                console.warn('WS closed, reconnecting...');
+                const delay = this.computeReconnectDelayMs();
+                this.reconnectAttempts++;
+                console.warn(`WS closed, reconnecting in ${delay}ms (attempt ${this.reconnectAttempts})...`);
                 this.stopReconnectTimer();
-                this.reconnectTimer = setTimeout(() => this.initSocket(), this.reconnectInterval);
+                this.reconnectTimer = setTimeout(() => this.initSocket(), delay);
             } else {
                 console.log('WS closed (explicit disconnect). Will not reconnect.');
             }
@@ -135,9 +175,13 @@ export class ConfeetSocketService {
         this.send(WsEvents.REACT_MESSAGE, payload);
     }
 
+    get isConnected(): boolean {
+        return this.ws?.readyState === WebSocket.OPEN;
+    }
+
     // Send message
     getInitUser(): void {
-        return this.send(WsEvents.INIT_USERLIST, {});
+        this.send(WsEvents.INIT_USERLIST, {});
     }
 
     updateStatus(status: string): void {
@@ -182,15 +226,174 @@ export class ConfeetSocketService {
     }
 
     // Expose send method for other services
-    sendEvent<T>(event: string, payload: T): void {
-        this.send(event, payload);
+    sendEvent<T>(event: string, payload: T): Promise<void> {
+        return this.send(event, payload);
     }
 
-    // Generic send method
-    private send<T>(event: string, payload: T): void {
+    // Single Outgoing Gate: every message to Go server passes here (IndexedDB-first)
+    private async send<T>(event: string, payload: T): Promise<void> {
+        const isChatEvent = this.isOutgoingChatEvent(event, payload);
+        if (isChatEvent) {
+            const msg = payload as unknown as Message;
+            msg.transition = 'pending';
+            await this.persistOutgoingMessageToIdb(event, msg);
+        }
+
         if (this.ws?.readyState === WebSocket.OPEN) {
-            const wsEvent: WsEvent<T> = { event, payload };
-            this.ws.send(JSON.stringify(wsEvent));
+            if (isChatEvent) {
+                const msg = payload as unknown as Message;
+                msg.transition = 'sending';
+                await this.updateOutgoingTransitionInIdb(event, msg, 'sending');
+            }
+
+            try {
+                const wsEvent: WsEvent<T> = { event, payload };
+                this.ws.send(JSON.stringify(wsEvent));
+
+                if (isChatEvent) {
+                    const msg = payload as unknown as Message;
+                    msg.transition = 'sent';
+                    await this.updateOutgoingTransitionInIdb(event, msg, 'sent');
+                    if (event === WsEvents.SEND_NOTIFICATION) {
+                        await this.idb.delete(DbStore.PENDING_MESSAGES, msg.messageId);
+                    }
+                }
+            } catch (err) {
+                console.error(`Error sending WS event "${event}":`, err);
+                if (isChatEvent) {
+                    const msg = payload as unknown as Message;
+                    msg.transition = 'failed';
+                    await this.updateOutgoingTransitionInIdb(event, msg, 'failed');
+                }
+            }
+        }
+    }
+
+    private isOutgoingChatEvent(event: string, payload: unknown): boolean {
+        if (event !== WsEvents.SEND_MESSAGE && event !== WsEvents.SEND_NOTIFICATION) {
+            return false;
+        }
+        const candidate = payload as Partial<Message> | null;
+        return Boolean(candidate && candidate.messageId && candidate.conversationId);
+    }
+
+    private isDirectRecipientOnlyNotification(event: string, msg: Message): boolean {
+        return (
+            event === WsEvents.SEND_NOTIFICATION &&
+            Boolean(msg.recievedId) &&
+            msg.recievedId !== this.senderId
+        );
+    }
+
+    private async resolveIsGroup(conversationId: string): Promise<boolean> {
+        const current = this.currentConversation();
+        if (current && (current.id === conversationId || current.conversationId === conversationId)) {
+            return (
+                current.type?.toUpperCase() === 'GROUP' ||
+                current.conversationType?.toLowerCase() === 'group'
+            );
+        }
+        try {
+            const stored = await this.idb.getById(DbStore.CONVERSATIONS, conversationId);
+            return stored?.isGroup ?? false;
+        } catch {
+            return false;
+        }
+    }
+
+    private toEpochMillis(value: unknown): number {
+        if (!value) return Date.now();
+        if (value instanceof Date) return value.getTime();
+        const num = Number(value);
+        if (!isNaN(num)) return num;
+        const parsed = new Date(String(value)).getTime();
+        return isNaN(parsed) ? Date.now() : parsed;
+    }
+
+    private async persistOutgoingMessageToIdb(event: string, msg: Message): Promise<void> {
+        try {
+            const existingPending = await this.idb.getById(DbStore.PENDING_MESSAGES, msg.messageId);
+            const snapshot: Message = { ...msg, transition: msg.transition || 'pending' };
+
+            await this.idb.upsert(DbStore.PENDING_MESSAGES, {
+                messageId: msg.messageId,
+                roomId: msg.conversationId,
+                event,
+                payload: snapshot,
+                timestamp: existingPending?.timestamp ?? Date.now(),
+                retryCount: existingPending?.retryCount ?? 0,
+                nextRetryAt: existingPending?.nextRetryAt,
+                lastAttemptAt: existingPending?.lastAttemptAt,
+            });
+
+            if (this.isDirectRecipientOnlyNotification(event, msg)) {
+                return;
+            }
+
+            const isGroup = await this.resolveIsGroup(msg.conversationId);
+            const createdAtMs = this.toEpochMillis(msg.createdAt);
+            const record: MessageRecord = {
+                messageId: msg.messageId,
+                conversationId: msg.conversationId,
+                type: isGroup ? 'group' : 'direct',
+                isGroup,
+                senderId: msg.senderId || this.senderId || '',
+                createdAt: createdAtMs,
+                status: msg.status ?? 0,
+                transition: snapshot.transition,
+                data: snapshot,
+            };
+            await this.idb.upsert(DbStore.MESSAGES, record);
+
+            const storedConv = await this.idb.getById(DbStore.CONVERSATIONS, msg.conversationId);
+            if (storedConv) {
+                const updatedLastMsg = {
+                    messageId: msg.messageId,
+                    content: msg.content || '',
+                    senderId: msg.senderId || this.senderId || '',
+                    senderName: msg.senderName || '',
+                    sentAt: new Date(createdAtMs),
+                };
+                await this.idb.update(DbStore.CONVERSATIONS, msg.conversationId, {
+                    lastMessageAt: createdAtMs,
+                    data: {
+                        ...storedConv.data,
+                        lastMessageAt: new Date(createdAtMs),
+                        lastMessage: updatedLastMsg,
+                    },
+                });
+            }
+        } catch (err) {
+            console.error('[OutgoingGate] Failed to persist outgoing message to IndexedDB:', err);
+        }
+    }
+
+    private async updateOutgoingTransitionInIdb(
+        event: string,
+        msg: Message,
+        transition: MessageTransition
+    ): Promise<void> {
+        try {
+            const snapshot: Message = { ...msg, transition };
+            const pendingUpdate: { payload: Message; lastAttemptAt?: number; nextRetryAt?: number } = {
+                payload: snapshot,
+            };
+            if (transition === 'sent') {
+                const now = Date.now();
+                const existing = await this.idb.getById(DbStore.PENDING_MESSAGES, msg.messageId);
+                pendingUpdate.lastAttemptAt = now;
+                pendingUpdate.nextRetryAt = existing?.nextRetryAt ?? (now + 5000);
+            }
+            await this.idb.update(DbStore.PENDING_MESSAGES, msg.messageId, pendingUpdate);
+
+            if (!this.isDirectRecipientOnlyNotification(event, msg)) {
+                await this.idb.update(DbStore.MESSAGES, msg.messageId, {
+                    transition,
+                    data: snapshot,
+                });
+            }
+        } catch (err) {
+            console.error('[OutgoingGate] Failed to update transition in IndexedDB:', err);
         }
     }
 
@@ -251,69 +454,11 @@ export class ConfeetSocketService {
 }
 
 
-export interface Message {
-    id?: string;
-    messageId: string;
-    conversationId: string;
-    senderId: string;
-    type: 'text' | 'audio' | 'video' | 'image' | 'file';
-    content: string;
-    fileUrl?: string | null;
-    replyTo?: string | null;
-    mentions: [];
-    reactions: Array<Reactions>;
-    clientType: 'web',
-    createdAt?: Date,
-    editedAt?: Date | null,
-    status?: number;
-    recievedId?: string;
-    isMentioned?: boolean;
-    seenByUserIds?: string[];
-}
-
-export interface Reactions {
-    userId: string;
-    emoji: string;
-}
-
-export interface MessageDelivered {
-    id: string;
-    conversationId: string;
-    deliveredTo: string;
-    deliveredAt: string;
-}
-
-export interface MessageSeen {
-    messageId: string;
-    conversationId: string;
-    userId: string;
-    seenAt: string;
-}
-
-export interface TypingIndicator {
-    conversationId: string;
-    userId: string;
-    isTyping: boolean;
-}
-
-export interface WsEvent<T = any> {
-    event: string;
-    payload: T;
-}
-
-export interface ErrorPayload {
-    code: number;
-    message: string;
-}
-
-export interface PongPayload {
-    timestamp: string;
-}
-
 // Event type constants (matching Go backend)
 export const WsEvents = {
     // Client -> Server
     SEND_MESSAGE: 'send_message',
+    SEND_NOTIFICATION: 'send_notification',
     MARK_DELIVERED: 'mark_delivered',
     MARK_SEEN: 'mark_seen',
     TYPING: 'typing',

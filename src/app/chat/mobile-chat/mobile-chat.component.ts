@@ -2,9 +2,9 @@ import { Component, EventEmitter, inject, Output } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ChatService } from '../chat.service';
 import { ConfeetSocketService } from '../../providers/socket/confeet-socket.service';
-import { Conversation, SearchResult } from '../../components/global-search/search.models';
+import { Conversation } from '../../models/chat.model';
 import { ChatContainerComponent } from '../chat-container/chat-container.component';
-import { LocalService } from '../../providers/services/local.service';
+import { LocalService } from '../../providers/storage/local.service';
 import { NotificationService } from '../../notifications/services/notification.service';
 
 @Component({

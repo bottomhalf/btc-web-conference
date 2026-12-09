@@ -9,15 +9,15 @@ import { CommonModule } from '@angular/common';
 import { interval, Subscription } from 'rxjs';
 import { MediaPermissions, MediaPermissionsService } from '../providers/services/media-permission.service';
 import { BackgroundOption, BackgroundType, VideoBackgroundService } from '../providers/services/video-background.service';
-import { LocalService } from '../providers/services/local.service';
+import { LocalService } from '../providers/storage/local.service';
 import { ScreenRecorderService } from '../providers/services/screen-recorder.service';
 import { NgbTooltipConfig, NgbTooltipModule, NgbSlide } from '@ng-bootstrap/ng-bootstrap';
 import { NetworkService } from '../providers/services/network.service';
 import { CameraService } from '../providers/services/camera.service';
-import { iNavigation } from '../providers/services/iNavigation';
+import { iNavigation } from '../providers/storage/iNavigation';
 import { animate, state, style, transition, trigger } from '@angular/animations';
 import { Offcanvas } from 'bootstrap';
-import { User } from '../models/model';
+import { SessionUser } from '../models/model';
 import { hand_down, hand_raise } from '../models/constant';
 import { MeetingService } from './meeting.service';
 import { ServerEventService } from '../providers/socket/server-events/server-event.service';
@@ -29,7 +29,7 @@ import { ConfeetSocketService } from '../providers/socket/confeet-socket.service
 import { ChatServerService } from '../providers/services/chat.server.service';
 import { NotificationService } from '../notifications/services/notification.service';
 import { ChatService } from '../chat/chat.service';
-import { Conversation } from '../components/global-search/search.models';
+import { Conversation } from '../models/chat.model';
 import { ViewPortService } from '../providers/services/view-port.service';
 import { DeviceService } from '../layout/device.service';
 
@@ -142,7 +142,7 @@ export class MeetingComponent implements OnInit, AfterViewInit, OnDestroy {
     private hasDragged = false; // Track if user actually dragged
     tweetUrl: string = "";
     linkedInUrl: string = "";
-    user: User | null = null;
+    user: SessionUser | null = null;
     remoteAudio!: HTMLAudioElement;
     recordingAndType: RecordingAndType = { isAudioRecording: false, isRecording: false, isTranscribe: false, isVideoRecording: false };
     timeInSeconds: number = 0;
@@ -190,7 +190,13 @@ export class MeetingComponent implements OnInit, AfterViewInit, OnDestroy {
             // Exclude already connected users or the local user
             const currentUserId = this.local.getUser()?.userId || '';
             this.memberSearchResults = this.chatService.searchResults()
-                .filter(user => user.userId !== currentUserId && !existingIds.includes(user.userId) && !existingIds.includes((user as any).email));
+                .filter(res => res.user)
+                .map(res => ({
+                    ...res.user,
+                    conversationId: res.user.userId || res.user.id,
+                    name: ((res.user.firstName || '') + ' ' + (res.user.lastName || '')).trim() || res.user.username || res.user.email
+                }))
+                .filter(user => user.userId !== currentUserId && !existingIds.includes(user.userId) && !existingIds.includes(user.email));
         });
     }
 
@@ -315,7 +321,7 @@ export class MeetingComponent implements OnInit, AfterViewInit, OnDestroy {
             // Find newly raised (in current but not in notified)
             currentlyRaised.forEach(name => {
                 if (!this.notified.has(name)) {
-                    this.showNotification(`${name} raised hand ✋`);
+                    this.showNotification(`${name} raised hand âœ‹`);
                 }
             });
 
@@ -403,27 +409,20 @@ export class MeetingComponent implements OnInit, AfterViewInit, OnDestroy {
         const conversation: Conversation = {
             id: this.meetingId,
             avatar: '',
-            createdAt: new Date(),
-            createdBy: this.user.userId,
             description: '',
             lastMessageAt: new Date(),
-            lastMessageId: null,
             memberCount: 0,
-            settings: null,
             title: this.meetingId,
             type: 'GROUP',
             searchableMemberInfo: [],
             participantIds: [],
             participants: [],
-            deleted: false,
 
             // Legacy backward-compatibility helpers
             conversationId: this.meetingId,
             conversationType: 'group',
             conversationName: this.meetingId,
-            conversationAvatar: '',
-            updatedAt: new Date(),
-            isActive: true
+            conversationAvatar: ''
         };
         this.ws.currentConversation.set(conversation);
         this.ws.currentConversationId.set(this.meetingId);
@@ -1035,12 +1034,6 @@ interface RecordingAndType {
     isAudioRecording: boolean;
     isVideoRecording: boolean;
     isTranscribe: boolean;
-}
-
-export interface Reaction {
-    id: number;
-    emoji: string;
-    name: string;
 }
 
 export type { InvitedParticipant } from '../models/conference_call/call_model';

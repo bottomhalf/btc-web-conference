@@ -1,8 +1,8 @@
 import { inject, Injectable } from '@angular/core';
 import { ConfeetSocketService } from '../../confeet-socket.service';
 import { CallStore } from '../../../../store/call/call.store';
-import { LocalService } from '../../../services/local.service';
-import { User } from '../../../../models/model';
+import { LocalService } from '../../../storage/local.service';
+import { SessionUser } from '../../../../models/model';
 import { CallBaseModel } from '../../../../models/conference_call/call_model';
 
 @Injectable()
@@ -14,7 +14,7 @@ export abstract class BaseCallService {
     /**
      * Gets current user from local storage
      */
-    protected getCurrentUser(): User | null {
+    protected getCurrentUser(): SessionUser | null {
         return this.local.getUser();
     }
 

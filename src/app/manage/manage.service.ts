@@ -1,6 +1,7 @@
 import { Injectable, inject, signal, computed } from '@angular/core';
-import { ManagedUser, UserStats, UserFilterOptions, UserRole, UserStatus, UserDepartment, UserPermissions, RegisterUserRequest, RegisteredUserResponse, PagedResponse, UpdateUserRequest } from './user-management.model';
-import { LocalService } from '../providers/services/local.service';
+import { ManagedUser, UserStats, UserFilterOptions, UserRole, UserStatus, UserDepartment, UserPermissions, RegisterUserRequest, RegisteredUserResponse, UpdateUserRequest } from './user-management.model';
+import { PagedResponse } from '../models/model';
+import { LocalService } from '../providers/storage/local.service';
 import { HttpService } from '../providers/services/http.service';
 
 @Injectable({

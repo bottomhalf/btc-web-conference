@@ -3,11 +3,11 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { MediaPermissions, MediaPermissionsService } from '../providers/services/media-permission.service';
 import { Subscription } from 'rxjs';
-import { LocalService } from '../providers/services/local.service';
-import { iNavigation } from '../providers/services/iNavigation';
+import { LocalService } from '../providers/storage/local.service';
+import { iNavigation } from '../providers/storage/iNavigation';
 import { AjaxService } from '../providers/services/ajax.service';
 import { ChatPage, Dashboard, MeetingId } from '../models/constant';
-import { ResponseModel, User } from '../models/model';
+import { ResponseModel, SessionUser } from '../models/model';
 import { DeviceService } from '../layout/device.service';
 import { CallType } from '../models/conference_call/call_model';
 import { MeetingService } from '../meeting/meeting.service';
@@ -598,7 +598,7 @@ export class InMeetingRoomComponent implements OnDestroy {
     // ==================== User Management ====================
 
     private saveUser() {
-        let user: User;
+        let user: SessionUser;
 
         const isCameraOn = this.cameraParam !== null
             ? this.cameraParam
@@ -609,7 +609,7 @@ export class InMeetingRoomComponent implements OnDestroy {
             : this.meetingService.isMicOn();
 
         if (this.local.isLoggedIn()) {
-            user = this.local.getUser() || {} as User;
+            user = this.local.getUser() || {} as SessionUser;
             user.isCameraOn = isCameraOn;
             user.isMicOn = isMicOn;
         } else {

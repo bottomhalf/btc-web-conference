@@ -1,7 +1,7 @@
 import { Component, EventEmitter, Input, Output, ElementRef, ViewChild } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { SearchResult } from '../../../components/global-search/search.models';
+import { SearchResult } from '../../../models/search.model';
 
 @Component({
   selector: 'app-multi-user-autocomplete',
@@ -53,11 +53,37 @@ export class MultiUserAutocompleteComponent {
     return (this.searchResults || []); //.filter(u => u && u.userId !== this.currentUserId);
   }
 
-  isSelected(user: SearchResult): boolean {
-    return this.selectedUsers.some(u =>
-      (u.conversationId && u.conversationId === user.conversationId) ||
-      (u.userId && u.userId === user.userId)
-    );
+  getItemId(item: any): string {
+    return item?.user?.userId || item?.user?.id || item?.group?.id || item?.conversationId || item?.userId || item?.id || '';
+  }
+
+  getItemName(item: any): string {
+    if (item?.user) {
+      return ((item.user.firstName || '') + ' ' + (item.user.lastName || '')).trim() || item.user.username || item.user.email || 'Unknown';
+    }
+    if (item?.group) {
+      return item.group.title || 'Group';
+    }
+    return item?.name || '';
+  }
+
+  getItemAvatar(item: any): string {
+    return item?.user?.avatar || item?.group?.avatar || item?.avatar || '';
+  }
+
+  getItemSubtext(item: any): string {
+    if (item?.user) {
+      return item.user.email || 'Member';
+    }
+    if (item?.group) {
+      return 'Group';
+    }
+    return item?.designation || item?.email || 'Member';
+  }
+
+  isSelected(user: SearchResult | any): boolean {
+    const targetId = this.getItemId(user);
+    return Boolean(targetId) && this.selectedUsers.some(u => this.getItemId(u) === targetId);
   }
 
   onInput(): void {
@@ -107,13 +133,12 @@ export class MultiUserAutocompleteComponent {
     this.searchInput?.nativeElement?.focus();
   }
 
-  removeUser(user: SearchResult, event?: Event): void {
+  removeUser(user: SearchResult | any, event?: Event): void {
     if (event) {
       event.stopPropagation();
     }
-    const updated = this.selectedUsers.filter(u =>
-      !((u.conversationId && u.conversationId === user.conversationId) || (u.userId && u.userId === user.userId))
-    );
+    const targetId = this.getItemId(user);
+    const updated = this.selectedUsers.filter(u => this.getItemId(u) !== targetId);
     this.selectedUsersChange.emit(updated);
     this.searchInput?.nativeElement?.focus();
   }

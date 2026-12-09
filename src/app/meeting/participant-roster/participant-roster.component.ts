@@ -7,7 +7,7 @@ import { CallParticipant, CallStatus, ParticipantStatus, InvitedParticipant } fr
 import { VideoComponent } from '../../video/video.component';
 import { NotificationService } from '../../notifications/services/notification.service';
 import { ConfeetSocketService } from '../../providers/socket/confeet-socket.service';
-import { LocalService } from '../../providers/services/local.service';
+import { LocalService } from '../../providers/storage/local.service';
 import { ServerEventService } from '../../providers/socket/server-events/server-event.service';
 
 export interface RosterParticipantItem {

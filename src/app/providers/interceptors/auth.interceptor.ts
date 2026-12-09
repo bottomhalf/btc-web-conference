@@ -3,7 +3,7 @@ import { inject } from '@angular/core';
 import { throwError, from, BehaviorSubject, defer, of, timer, Observable } from 'rxjs';
 import { catchError, switchMap, filter, take, finalize } from 'rxjs/operators';
 import { Router } from '@angular/router';
-import { JwtService } from '../services/jwt.service';
+import { JwtService } from '../storage/jwt.service';
 import { environment } from '../../../environments/environment';
 
 let isRefreshing = false;

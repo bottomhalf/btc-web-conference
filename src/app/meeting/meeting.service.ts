@@ -1,8 +1,8 @@
 import { computed, Injectable, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { RoomService } from './../providers/services/room.service';
-import { LocalService } from './../providers/services/local.service';
-import { iNavigation } from './../providers/services/iNavigation';
+import { LocalService } from './../providers/storage/local.service';
+import { iNavigation } from './../providers/storage/iNavigation';
 import { LocalVideoTrack, RemoteParticipant, RemoteVideoTrack, Room, Track } from 'livekit-client';
 import { CameraService } from './../providers/services/camera.service';
 import { VideoBackgroundService } from './../providers/services/video-background.service';
@@ -10,7 +10,7 @@ import { DeviceService } from '../layout/device.service';
 import { InitiateAudioCallService } from '../providers/socket/client-events/call/initiate-audio-call.service';
 import { InviteCallEventService } from '../providers/socket/client-events/call/invite-call.service';
 import { EndCallService } from '../providers/socket/client-events/call/end-call.service';
-import { User } from '../models/model';
+import { SessionUser } from '../models/model';
 import { ChatPage, Dashboard, Login } from '../models/constant';
 import { CallParticipant, ParticipantStatus, InvitedParticipant } from '../models/conference_call/call_model';
 import { NotificationService } from '../notifications/services/notification.service';
@@ -85,7 +85,7 @@ export class MeetingService {
 
   /** Meeting details */
   meetingId: string = "";
-  private user: User | null = null;
+  private user: SessionUser | null = null;
 
   // ==================== Constructor ====================
 

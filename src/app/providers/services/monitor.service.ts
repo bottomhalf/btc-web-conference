@@ -2,7 +2,7 @@ import { Injectable, inject, signal, computed } from '@angular/core';
 import { RedisAnalysisResponse, PresenceSummary, PresenceUser, ServerInfo, PaginationMeta } from '../../models/monitor.model';
 import { ResponseModel } from '../../models/model';
 import { HttpService } from './http.service';
-import { LocalService } from './local.service';
+import { LocalService } from '../storage/local.service';
 import { environment } from '../../../environments/environment';
 
 @Injectable({

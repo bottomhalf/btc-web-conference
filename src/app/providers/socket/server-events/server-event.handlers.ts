@@ -1,5 +1,5 @@
 import { CallStatus } from '../../../models/conference_call/call_model';
-import { LocalService } from '../../services/local.service';
+import { LocalService } from '../../storage/local.service';
 import { NotificationService } from '../../../notifications/services/notification.service';
 import { MeetingService } from '../../../meeting/meeting.service';
 
@@ -8,7 +8,7 @@ import { MeetingService } from '../../../meeting/meeting.service';
  *
  * Wires up all WebSocket server-event subscriptions.
  * Each handler translates a raw socket payload into a semantic
- * CallStore method call — the store owns all state mutations.
+ * CallStore method call â€” the store owns all state mutations.
  */
 export function registerCallEventHandlers(
     service: any,
@@ -17,14 +17,14 @@ export function registerCallEventHandlers(
     meetingService: MeetingService
 ): void {
 
-    // ── Incoming Call ────────────────────────────────────────────────────────
+    // â”€â”€ Incoming Call â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     service.subscriptions.add(
         service.callIncoming$.subscribe(event => {
             const currentUser = local.getUser();
 
-            // Ignore own event — caller should not see their own incoming call
+            // Ignore own event â€” caller should not see their own incoming call
             if (currentUser && event.callerId === currentUser.userId) {
-                console.log('[ServerEvents] Ignoring incoming call — I am the caller');
+                console.log('[ServerEvents] Ignoring incoming call â€” I am the caller');
                 return;
             }
 
@@ -33,7 +33,7 @@ export function registerCallEventHandlers(
         })
     );
 
-    // ── Joining Request (invited into ongoing call) ──────────────────────────
+    // â”€â”€ Joining Request (invited into ongoing call) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     service.subscriptions.add(
         service.callJoiningRequest$.subscribe(event => {
             const currentUser = local.getUser();
@@ -41,7 +41,7 @@ export function registerCallEventHandlers(
             service.store.setParticipantsInRoom(event.participants);
 
             if (currentUser && event.callerId === currentUser.userId) {
-                console.log('[ServerEvents] Ignoring joining request — I am the caller');
+                console.log('[ServerEvents] Ignoring joining request â€” I am the caller');
                 return;
             }
 
@@ -50,7 +50,7 @@ export function registerCallEventHandlers(
         })
     );
 
-    // ── Group Notification ───────────────────────────────────────────────────
+    // â”€â”€ Group Notification â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     service.subscriptions.add(
         service.groupNotification$.subscribe(event => {
             console.log('[ServerEvents] Group notification:', event);
@@ -58,13 +58,13 @@ export function registerCallEventHandlers(
         })
     );
 
-    // ── Raised Joining Request ───────────────────────────────────────────────
+    // â”€â”€ Raised Joining Request â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     service.subscriptions.add(
         service.callRaisedJoiningRequest$.subscribe(event => {
             const currentUser = local.getUser();
 
             if (currentUser && event.callerId === currentUser.userId) {
-                console.log('[ServerEvents] Ignoring raised joining request — I am the caller');
+                console.log('[ServerEvents] Ignoring raised joining request â€” I am the caller');
                 return;
             }
 
@@ -73,7 +73,7 @@ export function registerCallEventHandlers(
         })
     );
 
-    // ── Call Accepted ────────────────────────────────────────────────────────
+    // â”€â”€ Call Accepted â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     service.subscriptions.add(
         service.callAccepted$.subscribe(event => {
             service.store.setAccepted(CallStatus.ACCEPTED);
@@ -81,7 +81,7 @@ export function registerCallEventHandlers(
         })
     );
 
-    // ── Call Rejected ────────────────────────────────────────────────────────
+    // â”€â”€ Call Rejected â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     service.subscriptions.add(
         service.callRejected$.subscribe(async event => {
             // 1. Update Call Store
@@ -104,7 +104,7 @@ export function registerCallEventHandlers(
         })
     );
 
-    // ── Call Dismissed ───────────────────────────────────────────────────────
+    // â”€â”€ Call Dismissed â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     service.subscriptions.add(
         service.callDismissed$.subscribe(event => {
             service.store.setDismissed();
@@ -112,7 +112,7 @@ export function registerCallEventHandlers(
         })
     );
 
-    // ── Call Cancelled ───────────────────────────────────────────────────────
+    // â”€â”€ Call Cancelled â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     service.subscriptions.add(
         service.callCancelled$.subscribe(event => {
             service.store.setCancelled(CallStatus.CANCELLED);
@@ -120,7 +120,7 @@ export function registerCallEventHandlers(
         })
     );
 
-    // ── Call Timed Out ───────────────────────────────────────────────────────
+    // â”€â”€ Call Timed Out â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     service.subscriptions.add(
         service.callTimedOut$.subscribe(event => {
             service.store.setTimedOut(CallStatus.TIMEOUT);
@@ -128,7 +128,7 @@ export function registerCallEventHandlers(
         })
     );
 
-    // ── Call Ended ───────────────────────────────────────────────────────────
+    // â”€â”€ Call Ended â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     service.subscriptions.add(
         service.callEnded$.subscribe(event => {
             service.store.setEnded(CallStatus.ENDED);
@@ -136,7 +136,7 @@ export function registerCallEventHandlers(
         })
     );
 
-    // ── Callee Busy ──────────────────────────────────────────────────────────
+    // â”€â”€ Callee Busy â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     service.subscriptions.add(
         service.callBusy$.subscribe(event => {
             service.store.setBusy(CallStatus.BUSY);
@@ -144,7 +144,7 @@ export function registerCallEventHandlers(
         })
     );
 
-    // ── Call Error ───────────────────────────────────────────────────────────
+    // â”€â”€ Call Error â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     service.subscriptions.add(
         service.callError$.subscribe(event => {
             service.store.setFailed(CallStatus.FAILED);

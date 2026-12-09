@@ -2,14 +2,15 @@
   <!-- Chips & Input Container -->
   <div class="multi-autocomplete-input-box" (click)="onContainerClick()">
     <div class="selected-chips">
-      @for (user of selectedUsers; track user.conversationId || user.userId) {
+      @for (user of selectedUsers; track getItemId(user)) {
+      @let chipName = getItemName(user);
       <div class="user-chip">
-        <div class="chip-avatar" [ngStyle]="{ 'background-color': getColorFromName(user.name) }">
-          {{ getInitials(user.name) }}
+        <div class="chip-avatar" [ngStyle]="{ 'background-color': getColorFromName(chipName) }">
+          {{ getInitials(chipName) }}
         </div>
-        <span class="chip-label">{{ user.name }}</span>
+        <span class="chip-label">{{ chipName }}</span>
         <button type="button" class="chip-remove-btn" (click)="removeUser(user, $event)"
-          [title]="'Remove ' + user.name">
+          [title]="'Remove ' + chipName">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <path d="M18 6L6 18M6 6l12 12" />
           </svg>
@@ -48,21 +49,23 @@
     } @else {
     <div class="dropdown-list">
       <div>length {{filteredResults.length}}</div>
-      @for (user of filteredResults; track user.conversationId || user.userId; let idx = $index) {
+      @for (user of filteredResults; track getItemId(user); let idx = $index) {
+      @let itemName = getItemName(user);
+      @let itemAvatar = getItemAvatar(user);
       <div class="dropdown-item" [class.selected]="isSelected(user)" [class.active]="selectedIndex === idx"
         (click)="toggleSelection(user, $event)" (mouseenter)="selectedIndex = idx">
 
-        <div class="item-avatar" [ngStyle]="{ 'background-color': getColorFromName(user.name) }">
-          @if (user.avatar) {
-          <img [src]="user.avatar" [alt]="user.name" class="avatar-img" />
+        <div class="item-avatar" [ngStyle]="{ 'background-color': getColorFromName(itemName) }">
+          @if (itemAvatar) {
+          <img [src]="itemAvatar" [alt]="itemName" class="avatar-img" />
           } @else {
-          {{ getInitials(user.name) }}
+          {{ getInitials(itemName) }}
           }
         </div>
 
         <div class="item-details">
-          <div class="item-name">{{ user.name }}</div>
-          <div class="item-subtext">{{ user.designation || user.email || 'Member' }}</div>
+          <div class="item-name">{{ itemName }}</div>
+          <div class="item-subtext">{{ getItemSubtext(user) }}</div>
         </div>
 
         <div class="item-action-icon">

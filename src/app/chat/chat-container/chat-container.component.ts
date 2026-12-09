@@ -17,13 +17,13 @@ import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { ConfeetSocketService } from '../../providers/socket/confeet-socket.service';
 import { ChatService } from '../chat.service';
-import { LocalService } from '../../providers/services/local.service';
+import { LocalService } from '../../providers/storage/local.service';
 import { InitiateAudioCallService } from '../../providers/socket/client-events/call/initiate-audio-call.service';
 import { NotifyGroupCreatedService } from '../../providers/socket/client-events/group/notify-group-created.service';
-import { Conversation, Participant, SearchResult, UpdateChatDetailRequest } from '../../components/global-search/search.models';
-import { ResponseModel, User } from '../../models/model';
+import { Conversation, Participant, UpdateChatDetailRequest } from '../../models/chat.model';
+import { SearchResult } from '../../models/search.model';
+import { ResponseModel, SessionUser } from '../../models/model';
 import { CallType } from '../../models/conference_call/call_model';
-import { ChatDbService } from '../../core/services/chat-db.service';
 import { ViewPortService } from '../../providers/services/view-port.service';
 
 @Component({
@@ -42,7 +42,6 @@ export class ChatContainerComponent implements AfterViewChecked {
 
     ws = inject(ConfeetSocketService);
     chatService = inject(ChatService);
-    chatDb = inject(ChatDbService);
     private local = inject(LocalService);
     private router = inject(Router);
     private initiateAudioCallService = inject(InitiateAudioCallService);
@@ -50,7 +49,7 @@ export class ChatContainerComponent implements AfterViewChecked {
     private httpClient = inject(HttpClient);
 
     // User data
-    user: User = {
+    user: SessionUser = {
         isMicOn: false,
         isCameraOn: false,
     };
@@ -107,243 +106,243 @@ export class ChatContainerComponent implements AfterViewChecked {
         {
             id: 'smileys',
             label: 'Smileys',
-            icon: '😀',
+            icon: 'ðŸ˜€',
             emojis: [
-                '😀',
-                '😃',
-                '😄',
-                '😁',
-                '😆',
-                '😅',
-                '🤣',
-                '😂',
-                '🙂',
-                '🙃',
-                '😉',
-                '😊',
-                '😇',
-                '🥰',
-                '😍',
-                '🤩',
-                '😘',
-                '😗',
-                '😚',
-                '😙',
-                '😋',
-                '😛',
-                '😜',
-                '🤪',
-                '😝',
-                '🤑',
-                '🤗',
-                '🤭',
-                '🤫',
-                '🤔',
-                '🤐',
-                '🤨',
-                '😐',
-                '😑',
-                '😶',
-                '😏',
-                '😒',
-                '🙄',
-                '😬',
-                '🤥',
-                '😌',
-                '😔',
-                '😪',
-                '🤤',
-                '😴',
-                '😷',
-                '🤒',
-                '🤕',
-                '🤢',
-                '🤮',
-                '🥵',
-                '🥶',
-                '🥴',
-                '😵',
-                '🤯',
-                '🤠',
-                '🥳',
-                '😎',
-                '🤓',
-                '🧐',
-                '😕',
-                '😟',
-                '🙁',
-                '☹️',
-                '😮',
-                '😯',
-                '😲',
-                '😳',
-                '🥺',
-                '😨',
-                '😰',
-                '😥',
+                'ðŸ˜€',
+                'ðŸ˜ƒ',
+                'ðŸ˜„',
+                'ðŸ˜',
+                'ðŸ˜†',
+                'ðŸ˜…',
+                'ðŸ¤£',
+                'ðŸ˜‚',
+                'ðŸ™‚',
+                'ðŸ™ƒ',
+                'ðŸ˜‰',
+                'ðŸ˜Š',
+                'ðŸ˜‡',
+                'ðŸ¥°',
+                'ðŸ˜',
+                'ðŸ¤©',
+                'ðŸ˜˜',
+                'ðŸ˜—',
+                'ðŸ˜š',
+                'ðŸ˜™',
+                'ðŸ˜‹',
+                'ðŸ˜›',
+                'ðŸ˜œ',
+                'ðŸ¤ª',
+                'ðŸ˜',
+                'ðŸ¤‘',
+                'ðŸ¤—',
+                'ðŸ¤­',
+                'ðŸ¤«',
+                'ðŸ¤”',
+                'ðŸ¤',
+                'ðŸ¤¨',
+                'ðŸ˜',
+                'ðŸ˜‘',
+                'ðŸ˜¶',
+                'ðŸ˜',
+                'ðŸ˜’',
+                'ðŸ™„',
+                'ðŸ˜¬',
+                'ðŸ¤¥',
+                'ðŸ˜Œ',
+                'ðŸ˜”',
+                'ðŸ˜ª',
+                'ðŸ¤¤',
+                'ðŸ˜´',
+                'ðŸ˜·',
+                'ðŸ¤’',
+                'ðŸ¤•',
+                'ðŸ¤¢',
+                'ðŸ¤®',
+                'ðŸ¥µ',
+                'ðŸ¥¶',
+                'ðŸ¥´',
+                'ðŸ˜µ',
+                'ðŸ¤¯',
+                'ðŸ¤ ',
+                'ðŸ¥³',
+                'ðŸ˜Ž',
+                'ðŸ¤“',
+                'ðŸ§',
+                'ðŸ˜•',
+                'ðŸ˜Ÿ',
+                'ðŸ™',
+                'â˜¹ï¸',
+                'ðŸ˜®',
+                'ðŸ˜¯',
+                'ðŸ˜²',
+                'ðŸ˜³',
+                'ðŸ¥º',
+                'ðŸ˜¨',
+                'ðŸ˜°',
+                'ðŸ˜¥',
             ],
         },
         {
             id: 'gestures',
             label: 'Gestures',
-            icon: '👍',
+            icon: 'ðŸ‘',
             emojis: [
-                '👋',
-                '🤚',
-                '🖐️',
-                '✋',
-                '🖖',
-                '👌',
-                '👍',
-                '👎',
-                '✊',
-                '👊',
-                '🤛',
-                '🤜',
-                '👏',
-                '🙌',
-                '👐',
-                '🤲',
-                '🤝',
-                '🙏',
-                '✍️',
-                '💪',
-                '🦵',
-                '🦶',
-                '👂',
-                '👃',
-                '🧠',
-                '👀',
-                '👁️',
-                '👅',
-                '👄',
+                'ðŸ‘‹',
+                'ðŸ¤š',
+                'ðŸ–ï¸',
+                'âœ‹',
+                'ðŸ––',
+                'ðŸ‘Œ',
+                'ðŸ‘',
+                'ðŸ‘Ž',
+                'âœŠ',
+                'ðŸ‘Š',
+                'ðŸ¤›',
+                'ðŸ¤œ',
+                'ðŸ‘',
+                'ðŸ™Œ',
+                'ðŸ‘',
+                'ðŸ¤²',
+                'ðŸ¤',
+                'ðŸ™',
+                'âœï¸',
+                'ðŸ’ª',
+                'ðŸ¦µ',
+                'ðŸ¦¶',
+                'ðŸ‘‚',
+                'ðŸ‘ƒ',
+                'ðŸ§ ',
+                'ðŸ‘€',
+                'ðŸ‘ï¸',
+                'ðŸ‘…',
+                'ðŸ‘„',
             ],
         },
         {
             id: 'hearts',
             label: 'Hearts',
-            icon: '❤️',
+            icon: 'â¤ï¸',
             emojis: [
-                '❤️',
-                '🧡',
-                '💛',
-                '💚',
-                '💙',
-                '💜',
-                '🖤',
-                '🤍',
-                '🤎',
-                '💔',
-                '❣️',
-                '💕',
-                '💞',
-                '💓',
-                '💗',
-                '💖',
-                '💘',
-                '💝',
-                '💟',
-                '☮️',
-                '✝️',
-                '☪️',
-                '☸️',
-                '✡️',
-                '🔯',
-                '🕎',
-                '☯️',
-                '☦️',
-                '🛐',
-                '⛎',
-                '♈',
-                '♉',
-                '♊',
-                '♋',
-                '♌',
-                '♍',
-                '♎',
-                '♏',
-                '♐',
-                '♑',
-                '♒',
-                '♓',
-                '⭐',
-                '🌟',
-                '✨',
-                '⚡',
-                '🔥',
+                'â¤ï¸',
+                'ðŸ§¡',
+                'ðŸ’›',
+                'ðŸ’š',
+                'ðŸ’™',
+                'ðŸ’œ',
+                'ðŸ–¤',
+                'ðŸ¤',
+                'ðŸ¤Ž',
+                'ðŸ’”',
+                'â£ï¸',
+                'ðŸ’•',
+                'ðŸ’ž',
+                'ðŸ’“',
+                'ðŸ’—',
+                'ðŸ’–',
+                'ðŸ’˜',
+                'ðŸ’',
+                'ðŸ’Ÿ',
+                'â˜®ï¸',
+                'âœï¸',
+                'â˜ªï¸',
+                'â˜¸ï¸',
+                'âœ¡ï¸',
+                'ðŸ”¯',
+                'ðŸ•Ž',
+                'â˜¯ï¸',
+                'â˜¦ï¸',
+                'ðŸ›',
+                'â›Ž',
+                'â™ˆ',
+                'â™‰',
+                'â™Š',
+                'â™‹',
+                'â™Œ',
+                'â™',
+                'â™Ž',
+                'â™',
+                'â™',
+                'â™‘',
+                'â™’',
+                'â™“',
+                'â­',
+                'ðŸŒŸ',
+                'âœ¨',
+                'âš¡',
+                'ðŸ”¥',
             ],
         },
         {
             id: 'objects',
             label: 'Celebrations & Objects',
-            icon: '🎉',
+            icon: 'ðŸŽ‰',
             emojis: [
-                '🎉',
-                '🎊',
-                '🎈',
-                '🎂',
-                '🍰',
-                '🍾',
-                '🥂',
-                '🍻',
-                '🍺',
-                '🍹',
-                '🍸',
-                '🍷',
-                '🏆',
-                '🥇',
-                '🥈',
-                '🥉',
-                '🏅',
-                '🎖️',
-                '🎯',
-                '🎲',
-                '🎳',
-                '🎮',
-                '🎰',
-                '🎁',
-                '🎀',
-                '🧧',
-                '🖼️',
-                '🎨',
-                '🧵',
-                '🧶',
-                '👓',
-                '🕶️',
-                '🥽',
-                '🥼',
-                '👔',
-                '👕',
-                '👖',
-                '🧣',
-                '🧤',
-                '🧥',
-                '🧦',
-                '👗',
-                '👘',
-                '🥻',
-                '🩱',
-                '🩲',
-                '🩳',
-                '👙',
-                '👚',
-                '👛',
-                '👜',
-                '👝',
-                '🎒',
-                '👞',
-                '👟',
-                '🥾',
-                '🥿',
-                '👠',
-                '👡',
-                '🩰',
+                'ðŸŽ‰',
+                'ðŸŽŠ',
+                'ðŸŽˆ',
+                'ðŸŽ‚',
+                'ðŸ°',
+                'ðŸ¾',
+                'ðŸ¥‚',
+                'ðŸ»',
+                'ðŸº',
+                'ðŸ¹',
+                'ðŸ¸',
+                'ðŸ·',
+                'ðŸ†',
+                'ðŸ¥‡',
+                'ðŸ¥ˆ',
+                'ðŸ¥‰',
+                'ðŸ…',
+                'ðŸŽ–ï¸',
+                'ðŸŽ¯',
+                'ðŸŽ²',
+                'ðŸŽ³',
+                'ðŸŽ®',
+                'ðŸŽ°',
+                'ðŸŽ',
+                'ðŸŽ€',
+                'ðŸ§§',
+                'ðŸ–¼ï¸',
+                'ðŸŽ¨',
+                'ðŸ§µ',
+                'ðŸ§¶',
+                'ðŸ‘“',
+                'ðŸ•¶ï¸',
+                'ðŸ¥½',
+                'ðŸ¥¼',
+                'ðŸ‘”',
+                'ðŸ‘•',
+                'ðŸ‘–',
+                'ðŸ§£',
+                'ðŸ§¤',
+                'ðŸ§¥',
+                'ðŸ§¦',
+                'ðŸ‘—',
+                'ðŸ‘˜',
+                'ðŸ¥»',
+                'ðŸ©±',
+                'ðŸ©²',
+                'ðŸ©³',
+                'ðŸ‘™',
+                'ðŸ‘š',
+                'ðŸ‘›',
+                'ðŸ‘œ',
+                'ðŸ‘',
+                'ðŸŽ’',
+                'ðŸ‘ž',
+                'ðŸ‘Ÿ',
+                'ðŸ¥¾',
+                'ðŸ¥¿',
+                'ðŸ‘ ',
+                'ðŸ‘¡',
+                'ðŸ©°',
                 'BOOTS',
-                '👑',
-                '👒',
-                '🎩',
-                '🎓',
-                '🧢',
+                'ðŸ‘‘',
+                'ðŸ‘’',
+                'ðŸŽ©',
+                'ðŸŽ“',
+                'ðŸ§¢',
                 'HELMET',
                 'PRAYER_BEADS',
                 'LIPSTICK',
@@ -362,6 +361,12 @@ export class ChatContainerComponent implements AfterViewChecked {
             () => {
                 const conversation = this.ws.currentConversation();
                 if (conversation && (conversation.id || conversation.conversationId)) {
+                    // Reset page index and load first page of messages
+                    this.pageIndex = 1;
+                    this.lastMessageId = undefined; // Reset tracking
+                    this.loadMoreMessages(true); // true = scroll to bottom
+                    this.chatService.setIsChatStatus(true, 'Chat container');
+                } else {
                     // Reset page index and load first page of messages
                     this.pageIndex = 1;
                     this.lastMessageId = undefined; // Reset tracking
@@ -578,7 +583,7 @@ export class ChatContainerComponent implements AfterViewChecked {
         return currentTime - prevTime <= 5 * 60 * 1000;
     }
 
-    quickEmojis = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
+    quickEmojis = ['ðŸ‘', 'â¤ï¸', 'ðŸ˜‚', 'ðŸ˜®', 'ðŸ˜¢', 'ðŸ™'];
     hoveredMsgIndex: number | null = null;
 
     showMentionDropdown = signal<boolean>(false);
@@ -994,7 +999,6 @@ export class ChatContainerComponent implements AfterViewChecked {
         };
 
         this.chatService.messages.update((msgs) => [...msgs, event]);
-        this.chatDb.addPendingMessage(event.messageId, event.conversationId, event);
         this.ws.sendMessage(event);
         this.shouldScrollToBottom = true;
     }
@@ -1111,7 +1115,7 @@ export class ChatContainerComponent implements AfterViewChecked {
             description: newDesc,
             avatar: conv.avatar || (conv as any).conversationAvatar || '',
             type: conv.type || (conv as any).conversationType || '',
-            settings: conv.settings || null,
+            settings: (conv as any).settings || null,
             memberUpdates: []
         };
 
@@ -1250,10 +1254,13 @@ export class ChatContainerComponent implements AfterViewChecked {
             }
 
             // Filter out members who are already in the group
-            const existingIds = [...participants.map((p) => p.userId), ...this.newGroupMembers.map((m) => m.userId)];
+            const existingIds = [
+                ...participants.map((p) => p.userId),
+                ...this.newGroupMembers.map((m) => m.user?.userId || m.user?.id).filter(Boolean),
+            ];
             this.memberSearchResults = this.chatService
                 .searchResults()
-                .filter((user) => !existingIds.includes(user.userId));
+                .filter((res) => res.user && !existingIds.includes(res.user.userId || res.user.id));
         });
     }
 
@@ -1289,8 +1296,9 @@ export class ChatContainerComponent implements AfterViewChecked {
     }
 
     addMemberToGroup(member: SearchResult): void {
+        const targetId = member.user?.userId || member.user?.id || member.group?.id;
         // Check if already added
-        if (!this.newGroupMembers.find((m) => m.conversationId === member.conversationId)) {
+        if (targetId && !this.newGroupMembers.find((m) => (m.user?.userId || m.user?.id || m.group?.id) === targetId)) {
             this.newGroupMembers.push(member);
         }
         this.memberSearchQuery = '';
@@ -1300,21 +1308,25 @@ export class ChatContainerComponent implements AfterViewChecked {
 
     async addMemberToExistingGroup(member: SearchResult): Promise<void> {
         const conv = this.ws.currentConversation();
-        if (!conv || !conv.id) return;
+        const targetUser = member.user;
+        if (!conv || !conv.id || !targetUser) return;
+
+        const targetUserId = targetUser.userId || targetUser.id;
+        const targetName = ((targetUser.firstName || '') + ' ' + (targetUser.lastName || '')).trim() || targetUser.username || targetUser.email || 'Member';
 
         try {
-            await this.chatService.addMembersToGroup(conv.id, this.currentUserId, [member.userId]);
+            await this.chatService.addMembersToGroup(conv.id, this.currentUserId, [targetUserId]);
 
             // Optimistically add to UI
             if (!conv.participants) conv.participants = [];
             conv.participants.push({
-                userId: member.userId,
-                email: '',
-                firstName: member.name.split(' ')[0],
-                lastName: member.name.split(' ').slice(1).join(' ') || '',
-                avatar: '',
-                status: 'offline',
-                username: member.name,
+                userId: targetUserId,
+                email: targetUser.email || '',
+                firstName: targetUser.firstName || targetName.split(' ')[0] || '',
+                lastName: targetUser.lastName || targetName.split(' ').slice(1).join(' ') || '',
+                avatar: targetUser.avatar || '',
+                status: (targetUser.status || 'offline').toLowerCase(),
+                username: targetUser.username || targetName,
                 joinedAt: new Date(),
                 role: 'member',
             });
@@ -1344,7 +1356,7 @@ export class ChatContainerComponent implements AfterViewChecked {
                 createdAt: new Date(),
                 editedAt: null,
                 status: 1,
-                content: `${member.name} was added to the group by ${currentUserName}.`,
+                content: `${targetName} was added to the group by ${currentUserName}.`,
                 fileUrl: null,
             };
 
@@ -1356,7 +1368,7 @@ export class ChatContainerComponent implements AfterViewChecked {
                 conversationId: conv.id,
                 messageId: crypto.randomUUID(),
                 senderId: this.currentUserId,
-                recievedId: member.userId,
+                recievedId: targetUserId,
                 type: 'text',
                 senderName: currentUserName,
                 replyTo: null,
@@ -1377,12 +1389,25 @@ export class ChatContainerComponent implements AfterViewChecked {
     }
 
     removeNewGroupMember(member: SearchResult): void {
-        this.newGroupMembers = this.newGroupMembers.filter((m) => m.conversationId !== member.conversationId);
+        const targetId = member.user?.userId || member.user?.id || member.group?.id;
+        this.newGroupMembers = this.newGroupMembers.filter((m) => (m.user?.userId || m.user?.id || m.group?.id) !== targetId);
     }
 
     createGroup(): void {
         const groupName = this.newGroupName.trim() || this.getDefaultGroupName();
-        const newGroupMembers = this.newGroupMembers.reduce((acc, m) => [...acc, ...m.participants], []);
+        const newGroupMembers: Participant[] = this.newGroupMembers
+            .filter((m) => Boolean(m.user))
+            .map((m) => ({
+                userId: m.user.userId || m.user.id,
+                username: m.user.username || m.user.email || '',
+                firstName: m.user.firstName || '',
+                lastName: m.user.lastName || '',
+                email: m.user.email || '',
+                avatar: m.user.avatar || '',
+                joinedAt: new Date(),
+                role: 'member',
+                status: (m.user.status || 'offline').toLowerCase(),
+            }));
 
         let participants: Participant[] = [];
         if (this.ws.currentConversation() && this.ws.currentConversation().participants.length > 0) {
@@ -1467,8 +1492,9 @@ export class ChatContainerComponent implements AfterViewChecked {
         }
 
         const conv = this.ws.currentConversation();
+        const recipient = conv.participants.find(x => x.userId != this.user.userId)
         const convId = conv && (conv.id || conv.conversationId) ? conv.id || conv.conversationId : '';
-        this.chatService.getMessages(convId || '', this.pageIndex, 20, this.pageIndex > 1).then(() => {
+        this.chatService.getMessages(convId || '', recipient.userId, this.pageIndex, 20, this.pageIndex > 1).then(() => {
             this.pageIndex = this.pageIndex + 1;
             if (scrollToBottom) {
                 this.shouldScrollToBottom = true;
@@ -1480,14 +1506,29 @@ export class ChatContainerComponent implements AfterViewChecked {
     }
 
     sendMessage() {
-        if (this.ws.currentConversation().id == null) {
+        const currentConv = this.ws.currentConversation();
+        if (!currentConv) {
+            return;
+        }
+        const newIdFlag = currentConv.isNewId;
+        if (newIdFlag) {
             // call java to insert or create conversation channel
-            this.chatService.createConversation(this.currentUserId, this.ws.currentConversation()).then((res: any) => {
+            this.chatService.createConversation(this.currentUserId, currentConv).then((res: any) => {
                 console.log('channel created', res);
-                this.send(res);
+                if (res?.isSuccess === false) {
+                    return;
+                }
+                const createdId = res?.responseBody?.id || res?.id || currentConv.id;
+                const updatedConv = {
+                    ...currentConv,
+                    ...(createdId ? { id: createdId, conversationId: createdId } : {}),
+                    isNewId: false
+                };
+                this.ws.currentConversation.set(updatedConv);
+                this.send(updatedConv);
             });
         } else {
-            this.send(this.ws.currentConversation());
+            this.send(currentConv);
         }
     }
 
@@ -1554,7 +1595,6 @@ export class ChatContainerComponent implements AfterViewChecked {
                     }),
                 };
                 this.chatService.messages.update((msgs) => [...msgs, event]);
-                this.chatDb.addPendingMessage(event.messageId, event.conversationId, event);
                 this.chatService.updateConversationLastMessage(event);
                 this.ws.sendMessage(event);
             }
@@ -1580,7 +1620,6 @@ export class ChatContainerComponent implements AfterViewChecked {
                 fileUrl: null,
             };
             this.chatService.messages.update((msgs) => [...msgs, event]);
-            this.chatDb.addPendingMessage(event.messageId, event.conversationId, event);
             this.chatService.updateConversationLastMessage(event);
             this.ws.sendMessage(event);
         }

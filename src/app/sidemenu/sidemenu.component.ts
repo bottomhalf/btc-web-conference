@@ -1,12 +1,12 @@
 import { CommonModule } from '@angular/common';
 import { Component } from '@angular/core';
 import { Router } from '@angular/router';
-import { iNavigation } from '../providers/services/iNavigation';
-import { LocalService } from '../providers/services/local.service';
+import { iNavigation } from '../providers/storage/iNavigation';
+import { LocalService } from '../providers/storage/local.service';
 import { NgbDropdownConfig, NgbDropdownModule } from '@ng-bootstrap/ng-bootstrap';
 import { CalendarPage, ChatPage, Dashboard, ManagePage, MonitorDashboard } from '../models/constant';
-import { User } from '../models/model';
-import { ThemeService } from '../providers/services/theme.service';
+import { SessionUser } from '../models/model';
+import { ThemeService } from '../providers/storage/theme.service';
 import { SessionManagerService } from '../providers/session-manager.service';
 import { NavigationEnd } from '@angular/router';
 import { filter } from 'rxjs';
@@ -53,7 +53,7 @@ export class SidemenuComponent {
       Icon: "M480-480q-66 0-113-47t-47-113q0-66 47-113t113-47q66 0 113 47t47 113q0 66-47 113t-113 47ZM160-160v-112q0-34 17.5-62.5T224-378q62-31 126-46.5T480-440q66 0 130 15.5T736-378q29 15 46.5 43.5T800-272v112H160Zm80-80h480v-32q0-11-5.5-20T700-306q-54-27-109-40.5T480-360q-56 0-111 13.5T260-306q-9 5-14.5 14t-5.5 20v32Zm240-320q33 0 56.5-23.5T560-640q0-33-23.5-56.5T480-720q-33 0-56.5 23.5T400-640q0 33 23.5 56.5T480-560Zm0-80Z"
     }
   ];
-  currentUser: User = null;
+  currentUser: SessionUser = null;
   unreadCount: number = 0; // For notification badge
 
   constructor(private router: Router,

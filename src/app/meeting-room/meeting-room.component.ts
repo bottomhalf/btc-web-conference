@@ -3,8 +3,8 @@ import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router } from '@angular/router';
 import { MeetingComponent } from '../meeting/meeting.component';
 import { MeetingService } from '../meeting/meeting.service';
-import { LocalService } from '../providers/services/local.service';
-import { iNavigation } from '../providers/services/iNavigation';
+import { LocalService } from '../providers/storage/local.service';
+import { iNavigation } from '../providers/storage/iNavigation';
 import { Dashboard } from '../models/constant';
 
 @Component({

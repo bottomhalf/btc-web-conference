@@ -1,3 +1,5 @@
+import { Participant } from './chat.model';
+
 export interface ResponseModel {
   accessToken: string;
   httpStatusCode: number;
@@ -9,20 +11,14 @@ export interface ResponseModel {
   message: string;
 }
 
-export interface ParticipantDetail {
-  userId?: string;
-  firstName?: string;
-  lastName?: string;
-  email?: string;
-  avatar?: string;
-  joinedAt?: any;
-  role?: string;
-  status?: string;
-  user_id?: string;
-  first_name?: string;
-  last_name?: string;
-  name?: string;
-  participantsId?: Array<string>;
+export interface PagedResponse<T> {
+  data: T[];
+  totalRecords: number;
+  totalPages: number;
+  currentPage: number;
+  pageSize: number;
+  hasNext: boolean;
+  hasPrevious: boolean;
 }
 
 export interface MeetingDetail {
@@ -45,11 +41,10 @@ export interface MeetingDetail {
   participants?: string; // Stored as string for the backend, can contain JSON or CSV
   participantsId?: Array<string>;
   participantCount?: number;
-  participantsDetail?: Array<ParticipantDetail>;
+  participantsDetail?: Array<Participant>;
 }
 
-
-export interface User {
+export interface SessionUser {
   isMicOn: boolean;
   isCameraOn: boolean;
   firstName?: string;

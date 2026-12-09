@@ -1,7 +1,7 @@
 import { inject } from '@angular/core';
 import { CanActivateFn } from '@angular/router';
-import { LocalService } from './services/local.service';
-import { iNavigation } from './services/iNavigation';
+import { LocalService } from './storage/local.service';
+import { iNavigation } from './storage/iNavigation';
 import { Login, ChatPage } from '../models/constant';
 
 export const authGuard: CanActivateFn = (route, state) => {

@@ -156,22 +156,24 @@
                     <div class="search-results-dropdown position-absolute w-100 shadow rounded mt-1"
                         style="z-index: 1000; max-height: 300px; overflow-y: auto;">
                         <div class="list-group">
-                            @for (result of chatService.searchResults(); track result.conversationId ? result.conversationId + '-' + $index : $index) {
+                            @for (result of chatService.searchResults(); track (result.group?.id || result.user?.id || $index)) {
+                            @let itemAvatar = result.group ? result.group.avatar : result.user?.avatar;
+                            @let itemName = result.group ? result.group.title : ((result.user?.firstName || '') + ' ' + (result.user?.lastName || '')).trim() || result.user?.username || result.user?.email || 'Unknown';
                             <button type="button"
                                 class="list-group-item list-group-item-action d-flex align-items-center"
-                                (click)="startConversation(result)">
+                                (click)="startConversation(result.group || result.user)">
                                 <div class="avatar-container me-2">
-                                    @if (result.avatar && !failedAvatars.has(result.avatar)) {
-                                    <img [src]="result.avatar" (error)="onAvatarError(result.avatar)"
+                                    @if (itemAvatar && !failedAvatars.has(itemAvatar)) {
+                                    <img [src]="itemAvatar" (error)="onAvatarError(itemAvatar)"
                                         class="avatar avatar-img" style="width: 32px; height: 32px;" alt="avatar" />
                                     } @else {
                                     <div class="avatar" style="width: 32px; height: 32px; font-size: 14px;"
-                                        [ngStyle]="{ 'background-color': getColorFromName(result.name, '') }">
-                                        {{ getUserInitiaLetter(result.name, '') }}
+                                        [ngStyle]="{ 'background-color': getColorFromName(itemName, '') }">
+                                        {{ getUserInitiaLetter(itemName, '') }}
                                     </div>
                                     }
                                 </div>
-                                <span>{{ result.name }}</span>
+                                <span>{{ itemName }}</span>
                             </button>
                             }
                         </div>
@@ -416,21 +418,23 @@
                             <span class="results-section-label">Suggestions ({{ chatService.searchResults().length
                                 }})</span>
                             <div class="popup-results">
-                                @for (result of chatService.searchResults(); track result.conversationId ? result.conversationId + '-' + $index : $index) {
-                                <div class="popup-result-item" (click)="startConversation(result); closeNewChatPopup()">
+                                @for (result of chatService.searchResults(); track (result.group?.id || result.user?.id || $index)) {
+                                @let itemAvatar = result.group ? result.group.avatar : result.user?.avatar;
+                                @let itemName = result.group ? result.group.title : ((result.user?.firstName || '') + ' ' + (result.user?.lastName || '')).trim() || result.user?.username || result.user?.email || 'Unknown';
+                                @let itemSubtext = result.group ? 'Group' : (result.user?.email || 'Member');
+                                <div class="popup-result-item" (click)="startConversation(result.group || result.user); closeNewChatPopup()">
                                     <div class="popup-result-avatar"
-                                        [ngStyle]="{ 'background-color': getColorFromName(result.name, '') }">
-                                        @if (result.avatar) {
-                                        <img [src]="result.avatar" [alt]="result.name" class="avatar-img" />
+                                        [ngStyle]="{ 'background-color': getColorFromName(itemName, '') }">
+                                        @if (itemAvatar) {
+                                        <img [src]="itemAvatar" [alt]="itemName" class="avatar-img" />
                                         } @else {
-                                        {{ getUserInitiaLetter(result.name, '') }}
+                                        {{ getUserInitiaLetter(itemName, '') }}
                                         }
                                         <span class="presence-indicator status-online"></span>
                                     </div>
                                     <div class="popup-result-info">
-                                        <span class="popup-result-name">{{ result.name }}</span>
-                                        <span class="popup-result-email">{{ result.designation || result.email ||
-                                            'Member' }}</span>
+                                        <span class="popup-result-name">{{ itemName }}</span>
+                                        <span class="popup-result-email">{{ itemSubtext }}</span>
                                     </div>
                                     <div class="popup-result-arrow">
                                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">

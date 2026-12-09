@@ -1,7 +1,7 @@
 import { HttpClient, HttpErrorResponse, HttpResponse } from '@angular/common/http';
 import { Injectable } from '@angular/core';
 import { environment } from '../../../environments/environment';
-import { JwtService } from './jwt.service';
+import { JwtService } from '../storage/jwt.service';
 import { ResponseModel } from '../../models/model';
 
 @Injectable({
