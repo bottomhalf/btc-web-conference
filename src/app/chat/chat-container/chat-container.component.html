@@ -56,8 +56,7 @@
                 </span>
                 @if (ws.currentConversation().conversationType === 'group') {
                 <span class="chat-space-subtitle">
-                    {{ ws.currentConversation()?.memberCount ||
-                    ws.currentConversation()?.member_count || 0 }} members
+                    {{ ws.currentConversation()?.memberCount || 0 }} members
                 </span>
                 }
                 @else {
@@ -167,13 +166,14 @@
                                         <span>{{ member.firstName }}</span>
                                     </div>
                                     }
-                                    @for (member of newGroupMembers; track member.userId) {
+                                    @for (member of newGroupMembers; track (member.user?.userId || member.user?.id || $index)) {
+                                    @let memberName = ((member.user?.firstName || '') + ' ' + (member.user?.lastName || '')).trim() || member.user?.username || '';
                                     <div class="selected-member-chip new-member">
                                         <div class="chip-avatar"
-                                            [ngStyle]="{ 'background-color': getColorFromName(member.name, null) }">
-                                            {{ getUserInitiaLetter(member.name, null) }}
+                                            [ngStyle]="{ 'background-color': getColorFromName(memberName, null) }">
+                                            {{ getUserInitiaLetter(memberName, null) }}
                                         </div>
-                                        <span>{{ member.name.split(' ')[0] }}</span>
+                                        <span>{{ member.user?.firstName || memberName.split(' ')[0] }}</span>
                                         <button class="remove-member-btn"
                                             (click)="removeNewGroupMember(member)">×</button>
                                     </div>
@@ -197,18 +197,19 @@
                                 <!-- Search Results -->
                                 @if (memberSearchResults.length > 0) {
                                 <div class="member-search-results">
-                                    @for (result of memberSearchResults; track result.userId || result.conversationId || $index; let idx =
+                                    @for (result of memberSearchResults; track (result.user?.userId || result.user?.id || $index); let idx =
                                     $index) {
+                                    @let resName = ((result.user?.firstName || '') + ' ' + (result.user?.lastName || '')).trim() || result.user?.username || '';
                                     <div class="member-search-item" [class.selected]="memberSearchSelectedIndex === idx"
                                         (click)="addMemberToGroup(result)"
                                         (mouseenter)="memberSearchSelectedIndex = idx">
                                         <div class="member-avatar"
-                                            [ngStyle]="{ 'background-color': getColorFromName(result.name, null) }">
-                                            {{ getUserInitiaLetter(result.name, null) }}
+                                            [ngStyle]="{ 'background-color': getColorFromName(resName, null) }">
+                                            {{ getUserInitiaLetter(resName, null) }}
                                         </div>
                                         <div class="member-info">
-                                            <span class="member-name">{{ result.name }}</span>
-                                            <span class="member-email">{{ result.email }}</span>
+                                            <span class="member-name">{{ resName }}</span>
+                                            <span class="member-email">{{ result.user?.email }}</span>
                                         </div>
                                     </div>
                                     }
@@ -240,18 +241,19 @@
                                 <!-- Search Results -->
                                 @if (memberSearchResults.length > 0) {
                                 <div class="member-search-results">
-                                    @for (result of memberSearchResults; track result.userId || result.conversationId || $index; let idx = $index)
+                                    @for (result of memberSearchResults; track (result.user?.userId || result.user?.id || $index); let idx = $index)
                                     {
+                                    @let resName = ((result.user?.firstName || '') + ' ' + (result.user?.lastName || '')).trim() || result.user?.username || '';
                                     <div class="member-search-item" [class.selected]="memberSearchSelectedIndex === idx"
                                         (click)="addMemberToExistingGroup(result)"
                                         (mouseenter)="memberSearchSelectedIndex = idx">
                                         <div class="member-avatar"
-                                            [ngStyle]="{ 'background-color': getColorFromName(result.name, null) }">
-                                            {{ getUserInitiaLetter(result.name, null) }}
+                                            [ngStyle]="{ 'background-color': getColorFromName(resName, null) }">
+                                            {{ getUserInitiaLetter(resName, null) }}
                                         </div>
                                         <div class="member-info">
-                                            <span class="member-name">{{ result.name }}</span>
-                                            <span class="member-email">{{ result.email }}</span>
+                                            <span class="member-name">{{ resName }}</span>
+                                            <span class="member-email">{{ result.user?.email }}</span>
                                         </div>
                                     </div>
                                     }

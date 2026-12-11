@@ -3,11 +3,11 @@ import { CommonModule } from '@angular/common';
 import { FormsModule, ReactiveFormsModule, FormBuilder, FormGroup, FormControl, Validators } from '@angular/forms';
 import { NgbDatepickerModule, NgbDateStruct, NgbTooltipModule, NgbModalModule } from '@ng-bootstrap/ng-bootstrap';
 import { AjaxService } from '../providers/services/ajax.service';
-import { iNavigation } from '../providers/services/iNavigation';
-import { LocalService } from '../providers/services/local.service';
+import { iNavigation } from '../providers/storage/iNavigation';
+import { LocalService } from '../providers/storage/local.service';
 import { HideModal, ShowModal, ToLocateDate } from '../providers/services/common.service';
 import { environment } from '../../environments/environment';
-import { MeetingDetail, ResponseModel, User } from '../models/model';
+import { MeetingDetail, ResponseModel, SessionUser } from '../models/model';
 import { Preview } from '../models/constant';
 import { ConfeetSocketService } from '../providers/socket/confeet-socket.service';
 import { Router } from '@angular/router';
@@ -82,7 +82,7 @@ export class CalendarComponent implements OnInit, OnDestroy, AfterViewInit {
 
     // Selected meeting for details popup
     selectedMeeting: MeetingDetail | null = null;
-    user: User = null;
+    user: SessionUser = null;
     private columnLayoutCache: { [key: string]: { width: string, left: string } } = {};
     private lastLayoutCacheDate: string = '';
 
@@ -155,7 +155,7 @@ export class CalendarComponent implements OnInit, OnDestroy, AfterViewInit {
         const hours = now.getHours();
         const minutes = now.getMinutes();
         // Each time row is 48px height + 1px border = 49px, and there are 2 rows per hour
-        // So each hour = 49px * 2 = 98px, each minute = 98px / 60 ≈ 1.633px
+        // So each hour = 49px * 2 = 98px, each minute = 98px / 60 â‰ˆ 1.633px
         const rowHeight = 49; // 48px min-height + 1px border
         const pixelsPerHour = rowHeight * 2; // 2 rows per hour
         const pixelsPerMinute = pixelsPerHour / 60;

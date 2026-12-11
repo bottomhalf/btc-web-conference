@@ -3,12 +3,12 @@ import { FormGroup, FormControl, Validators, FormsModule, ReactiveFormsModule, F
 import { NgbDatepickerModule, NgbDateStruct, NgbDropdownModule, NgbTooltipModule } from '@ng-bootstrap/ng-bootstrap';
 import { AjaxService } from '../providers/services/ajax.service';
 import { HideModal, ShowModal, ToLocateDate } from '../providers/services/common.service';
-import { iNavigation } from '../providers/services/iNavigation';
+import { iNavigation } from '../providers/storage/iNavigation';
 import { CommonModule } from '@angular/common';
-import { LocalService } from '../providers/services/local.service';
+import { LocalService } from '../providers/storage/local.service';
 import { environment } from '../../environments/environment';
 import { ConfeetSocketService } from '../providers/socket/confeet-socket.service';
-import { MeetingDetail, ResponseModel, User } from '../models/model';
+import { MeetingDetail, ResponseModel, SessionUser } from '../models/model';
 import { Router } from '@angular/router';
 import { JoinCallService } from '../providers/socket/client-events/call/join-call.service';
 import { CallType } from '../models/conference_call/call_model';
@@ -44,7 +44,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
   today: Date = new Date();
   recentMeetings: Array<MeetingDetail> = [];
   allSchedularMeeting: Array<MeetingDetail> = [];
-  user: User = null;
+  user: SessionUser = null;
   searchQuery: string = '';
   activeMeetingFilter: 'all' | 'quick' | 'scheduled' = 'all';
 

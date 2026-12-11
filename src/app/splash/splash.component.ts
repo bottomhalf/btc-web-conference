@@ -1,7 +1,7 @@
 import { Component, OnInit, Output, EventEmitter } from '@angular/core';
 import { Router } from '@angular/router';
 import { CommonModule } from '@angular/common';
-import { LocalService } from '../providers/services/local.service';
+import { LocalService } from '../providers/storage/local.service';
 
 @Component({
   selector: 'app-splash',

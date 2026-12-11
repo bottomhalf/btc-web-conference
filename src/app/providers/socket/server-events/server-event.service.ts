@@ -1,8 +1,9 @@
 import { Injectable } from '@angular/core';
 import { Observable, filter, map, Subscription } from 'rxjs';
 import { registerCallEventHandlers } from './server-event.handlers';
-import { ConfeetSocketService, WsEvent } from '../confeet-socket.service';
-import { LocalService } from '../../services/local.service';
+import { ConfeetSocketService } from '../confeet-socket.service';
+import { WsEvent } from '../../../models/chat.model';
+import { LocalService } from '../../storage/local.service';
 import {
     // Constants
     CallServerEvents,
@@ -22,7 +23,7 @@ import {
     GroupNotificationEvent,
 } from '../../../models/conference_call/call_model';
 import { CallStore } from '../../../store/call/call.store';
-import { User } from '../../../models/model';
+import { SessionUser } from '../../../models/model';
 import { NotificationService } from '../../../notifications/services/notification.service';
 import { MeetingService } from '../../../meeting/meeting.service';
 
@@ -33,14 +34,14 @@ export class ServerEventService {
 
     // =========================================================
     // Server to Client Event Observables
-    // (These are pure WebSocket stream filters — no state here)
+    // (These are pure WebSocket stream filters â€” no state here)
     // =========================================================
 
     /** Emits when receiving an incoming call */
     callIncoming$: Observable<CallIncomingEvent>;
 
     /** Emits when receiving an incoming call */
-    initUserList$: Observable<User[]>;
+    initUserList$: Observable<SessionUser[]>;
 
     /** Emits when receiving a joining request */
     callJoiningRequest$: Observable<CallIncomingEvent>;
@@ -76,7 +77,7 @@ export class ServerEventService {
     groupNotification$: Observable<GroupNotificationEvent>;
 
     // =========================================================
-    // Call State — proxied from CallStore
+    // Call State â€” proxied from CallStore
     // All components injecting ServerEventService continue to
     // work with these signals without any change at all.
     // =========================================================
@@ -103,10 +104,10 @@ export class ServerEventService {
     // Internal
     // =========================================================
 
-    /** Subscription bag — exposed so server-event.handlers can add to it */
+    /** Subscription bag â€” exposed so server-event.handlers can add to it */
     public subscriptions = new Subscription();
 
-    /** The store — exposed so server-event.handlers can call its methods */
+    /** The store â€” exposed so server-event.handlers can call its methods */
     public store: CallStore;
 
     constructor(
@@ -120,7 +121,7 @@ export class ServerEventService {
 
         // Wire up the filtered WebSocket observables
         this.callIncoming$ = this.onCallEvent<CallIncomingEvent>(CallServerEvents.CALL_INCOMING);
-        this.initUserList$ = this.onCallEvent<User[]>(CallServerEvents.INIT_USERLIST);
+        this.initUserList$ = this.onCallEvent<SessionUser[]>(CallServerEvents.INIT_USERLIST);
         this.callJoiningRequest$ = this.onCallEvent<CallIncomingEvent>(CallServerEvents.CALL_JOINING_REQUEST);
         this.callAccepted$ = this.onCallEvent<CallAcceptedEvent>(CallServerEvents.CALL_ACCEPTED);
         this.callRejected$ = this.onCallEvent<CallRejectedEvent>(CallServerEvents.CALL_REJECTED);
@@ -148,7 +149,7 @@ export class ServerEventService {
     }
 
     /**
-     * Convenience helper — delegates to the store.
+     * Convenience helper â€” delegates to the store.
      * Kept for backward-compatibility with any code that calls this directly.
      */
     public updateParticipantsInRoom(event: Record<string, CallParticipant>): void {
@@ -156,7 +157,7 @@ export class ServerEventService {
     }
 
     /**
-     * Convenience helper — delegates to the store.
+     * Convenience helper â€” delegates to the store.
      * Kept for backward-compatibility with any code that calls this directly.
      */
     public resetCallState(): void {

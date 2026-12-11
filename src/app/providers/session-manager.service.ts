@@ -5,7 +5,7 @@ import { MeetingService } from '../meeting/meeting.service';
 import { NotificationService } from '../notifications/services/notification.service';
 import { ServerEventService } from './socket/server-events/server-event.service';
 import { ChatService } from '../chat/chat.service';
-import { JwtService } from './services/jwt.service';
+import { JwtService } from './storage/jwt.service';
 import { Login } from '../models/constant';
 
 @Injectable({

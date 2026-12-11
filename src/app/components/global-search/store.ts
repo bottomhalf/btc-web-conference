@@ -15,7 +15,7 @@ import {
     takeUntil
 } from 'rxjs';
 import { toSignal, toObservable } from '@angular/core/rxjs-interop';
-import { GlobalSearchResponse } from './search.models';
+import { GlobalSearchResponse } from '../../models/search.model';
 
 /**
  * Signal-based search store using Angular 18's signals

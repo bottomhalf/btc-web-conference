@@ -2,13 +2,13 @@ import { Component, OnInit, signal, Signal } from '@angular/core';
 import { SidemenuComponent } from "../sidemenu/sidemenu.component";
 import { HeaderComponent } from "./header/header.component";
 import { NavigationEnd, Router, RouterOutlet } from '@angular/router';
-import { LocalService } from '../providers/services/local.service';
+import { LocalService } from '../providers/storage/local.service';
 import { NgbTooltipModule } from '@ng-bootstrap/ng-bootstrap';
 import { ConfeetSocketService } from '../providers/socket/confeet-socket.service';
 import { environment } from '../../environments/environment';
 import { NotificationService } from '../notifications/services/notification.service';
 import { ToastNotificationComponent } from '../notifications/toast-notification/toast-notification.component';
-import { User } from '../models/model';
+import { SessionUser } from '../models/model';
 import { ServerEventService } from '../providers/socket/server-events/server-event.service';
 import { IncomingCallComponent } from '../notifications/incoming-call/incoming-call.component';
 import { DeviceService } from './device.service';
@@ -25,7 +25,7 @@ import { ChatService } from '../chat/chat.service';
 export class LayoutComponent implements OnInit {
   isLoggedIn: boolean = false;
   userName: string = null;
-  user: User = null;
+  user: SessionUser = null;
 
   constructor(private local: LocalService,
     public meetingService: MeetingService,
@@ -41,12 +41,12 @@ export class LayoutComponent implements OnInit {
     this.router.events.subscribe(event => {
       if (event instanceof NavigationEnd) {
         if (event.urlAfterRedirects.startsWith('/meeting')) {
-          // If in meeting route → show full screen
+          // If in meeting route â†’ show full screen
           if (this.meetingService.inMeeting()) {
             this.meetingService.maximize();
           }
         } else {
-          // Any other page → minimize
+          // Any other page â†’ minimize
           // if (this.meetingService.inMeeting()) {
           //   this.meetingService.minimize();
           // }

@@ -1,5 +1,5 @@
 import { Routes, UrlSegment } from "@angular/router";
-import { authGuard, guestGuard } from "./providers/auth.guard";
+import { authGuard, guestGuard, idbInspectorMatchGuard } from "./providers/auth.guard";
 import { SplashComponent } from "./splash/splash.component";
 // Import our new fallback component
 import { UnderConstructionComponent } from "./shared/components/under-construction/under-construction.component";
@@ -95,6 +95,12 @@ export const routes: Routes = [
         path: 'manage',
         loadComponent: () =>
           import('./manage/manage.component').then(c => c.ManageComponent),
+      },
+      {
+        path: 'idb-inspector',
+        canMatch: [idbInspectorMatchGuard],
+        loadChildren: () =>
+          import('./idb-inspector/idb-inspector.routes').then(m => m.IDB_INSPECTOR_ROUTES),
       },
       {
         path: 'edit-meeting/:id',

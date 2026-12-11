@@ -100,16 +100,6 @@ export interface RegisteredUserResponse {
   username?: string;
 }
 
-export interface PagedResponse<T> {
-  data: T[];
-  totalRecords: number;
-  totalPages: number;
-  currentPage: number;
-  pageSize: number;
-  hasNext: boolean;
-  hasPrevious: boolean;
-}
-
 export interface UpdateUserRequest {
   id: string;
   userId?: number;

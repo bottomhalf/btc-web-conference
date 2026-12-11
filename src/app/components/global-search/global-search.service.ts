@@ -6,9 +6,9 @@ import {
     SearchState,
     HealthResponse,
     MetricsResponse
-} from './search.models';
+} from '../../models/search.model';
 import { AjaxService } from '../../providers/services/ajax.service';
-import { LocalService } from '../../providers/services/local.service';
+import { LocalService } from '../../providers/storage/local.service';
 
 @Injectable({
     providedIn: 'root'

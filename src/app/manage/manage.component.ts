@@ -3,7 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ManageService } from './manage.service';
 import { ManagedUser, UserRole, UserStatus, UserDepartment, UserPermissions } from './user-management.model';
-import { ThemeService } from '../providers/services/theme.service';
+import { ThemeService } from '../providers/storage/theme.service';
 
 @Component({
   selector: 'app-manage',

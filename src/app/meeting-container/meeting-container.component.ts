@@ -1,6 +1,6 @@
 import { Component } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { LocalService } from '../providers/services/local.service';
+import { LocalService } from '../providers/storage/local.service';
 import { MeetingService } from '../meeting/meeting.service';
 import { MeetingComponent } from '../meeting/meeting.component';
 import { trigger, state, style, transition, animate } from '@angular/animations';
@@ -41,7 +41,7 @@ export class MeetingContainerComponent {
         from: this.lastInMeetingState,
         to: inMeeting,
         timestamp: new Date().toISOString(),
-        action: inMeeting ? '✅ CREATING <app-meeting>' : '❌ DESTROYING <app-meeting>'
+        action: inMeeting ? 'âœ… CREATING <app-meeting>' : 'âŒ DESTROYING <app-meeting>'
       });
       this.lastInMeetingState = inMeeting;
     }

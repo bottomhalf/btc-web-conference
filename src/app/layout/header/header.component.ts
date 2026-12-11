@@ -5,14 +5,16 @@ import { Router } from '@angular/router';
 import { NgbTypeaheadModule } from '@ng-bootstrap/ng-bootstrap';
 import { Observable, of, OperatorFunction } from 'rxjs';
 import { debounceTime, distinctUntilChanged, switchMap, tap, map } from 'rxjs/operators';
-import { LocalService } from '../../providers/services/local.service';
+import { LocalService } from '../../providers/storage/local.service';
 import { AjaxService } from '../../providers/services/ajax.service';
 import { HttpService } from '../../providers/services/http.service';
-import { iNavigation } from '../../providers/services/iNavigation';
-import { UserFilter } from '../../models/user.filter';
+import { iNavigation } from '../../providers/storage/iNavigation';
+import { PagedResponse, SessionUser } from '../../models/model';
+import { User } from '../../models/chat.model';
 import { GlobalSearchComponent } from "../../components/global-search/global-search.component";
 import { ChatService } from '../../chat/chat.service';
-import { User } from '../../models/model';
+import { IdbInspectorPage } from '../../models/constant';
+import { hasIdbInspectorAccess } from '../../providers/auth.guard';
 
 @Component({
     selector: 'app-header',
@@ -25,7 +27,7 @@ export class HeaderComponent {
     searchQuery: string = '';
     searchResults: any[] = [];
     isSearching: boolean = false;
-    user: User;
+    user: SessionUser;
 
     // Status Popover
     showStatusPopover: boolean = false;
@@ -64,6 +66,19 @@ export class HeaderComponent {
                 this.chatService.triggerCreateGroup();
             });
         }
+    }
+
+    get canAccessIdbInspector(): boolean {
+        return hasIdbInspectorAccess(this.localService);
+    }
+
+    isIdbInspectorActive(): boolean {
+        return this.router.url.includes(IdbInspectorPage);
+    }
+
+    openIdbInspector(): void {
+        if (!this.canAccessIdbInspector) return;
+        this.router.navigate([`/${IdbInspectorPage}`]);
     }
 
     // ===== Status Popover =====
@@ -135,7 +150,7 @@ export class HeaderComponent {
                 return new Observable<any[]>(observer => {
                     this.http.get(`user-cache/search?term=${term}&pageNumber=1&pageSize=10`)
                         .then((res: any) => {
-                            let results: Array<UserFilter> = [];
+                            let results: Array<PagedResponse<User>> = [];
                             if (res && res.data) {
                                 results = res.data;
                             }

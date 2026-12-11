@@ -1,6 +1,6 @@
 import { Injectable } from '@angular/core';
 import { BTCUSer } from '../../models/constant';
-import { User } from '../../models/model';
+import { SessionUser } from '../../models/model';
 
 @Injectable({
   providedIn: 'root'
@@ -9,11 +9,11 @@ export class LocalService {
 
   constructor() { }
 
-  setUser(user: User) {
+  setUser(user: SessionUser) {
     localStorage.setItem(BTCUSer, JSON.stringify(user));
   }
 
-  getUser(): User {
+  getUser(): SessionUser {
     var userJson = localStorage.getItem(BTCUSer);
     return JSON.parse(userJson!);
   }

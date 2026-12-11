@@ -17,8 +17,8 @@ import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 
 import { GlobalSearchService } from './global-search.service';
-import { UserDetail, Conversation } from './search.models';
-import { LocalService } from '../../providers/services/local.service';
+import { User, Conversation } from '../../models/chat.model';
+import { LocalService } from '../../providers/storage/local.service';
 import { ChatService } from '../../chat/chat.service';
 import { NotificationService } from '../../notifications/services/notification.service';
 import { ConfeetSocketService } from '../../providers/socket/confeet-socket.service';
@@ -51,7 +51,7 @@ export class GlobalSearchComponent implements OnInit, OnDestroy {
     showDebugInfo = signal(false); // Set to true in development
 
     // Platform-aware shortcut hint
-    shortcutHint = signal('⌘K');
+    shortcutHint = signal('âŒ˜K');
 
     // Signal aliases for template access
     query = this.searchService.query;
@@ -93,7 +93,7 @@ export class GlobalSearchComponent implements OnInit, OnDestroy {
         // Detect platform for shortcut hint
         if (isPlatformBrowser(this.platformId)) {
             const isMac = navigator.platform.toUpperCase().includes('MAC');
-            this.shortcutHint.set(isMac ? '⌘K' : 'Ctrl+K');
+            this.shortcutHint.set(isMac ? 'âŒ˜K' : 'Ctrl+K');
         }
 
         // Setup keyboard shortcut (Cmd/Ctrl + K)
@@ -200,14 +200,17 @@ export class GlobalSearchComponent implements OnInit, OnDestroy {
         this.selectedIndex.set(-1);
     }
 
-    selectResult(result: UserDetail | any): void {
+    selectResult(result: User | any): void {
         console.log('Selected:', result);
         this.closeDropdown();
 
-        if (result.conversation_id != null) {
-            var data = result as any;
+        const convId = result.conversationId ?? (result.title !== undefined && result.type !== undefined ? result.id : null);
+        if (convId != null) {
+            var data = { ...result } as any;
 
-            data.conversationType = data.type.toLowerCase()
+            data.id = data.id || convId;
+            data.conversationId = data.conversationId || data.id;
+            data.conversationType = (data.type || '').toLowerCase();
             data.conversationName = data.title;
             this.ws.currentConversation.set(data as Conversation);
             this.ws.currentConversationId.set(data.id);
@@ -230,7 +233,7 @@ export class GlobalSearchComponent implements OnInit, OnDestroy {
 
             } else {
                 // It's a UserDetail
-                let userDetail: UserDetail = result;
+                let userDetail: User = result;
 
                 // Check if we are already on the chat page
                 if (this.router.url.includes('/btc/chat')) {

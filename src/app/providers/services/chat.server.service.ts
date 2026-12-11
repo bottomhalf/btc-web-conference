@@ -2,7 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable } from '@angular/core';
 import { Subject } from 'rxjs';
 import { environment } from '../../../environments/environment';
-import { JwtService } from './jwt.service';
+import { JwtService } from '../storage/jwt.service';
 import { AjaxService } from './ajax.service';
 
 @Injectable({

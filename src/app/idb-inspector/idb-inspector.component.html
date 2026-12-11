@@ -1,0 +1,528 @@
+<div class="idb-page">
+  <!-- Header -->
+  <div class="idb-header">
+    <div class="idb-title-block">
+      <div class="idb-icon-badge" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="22" height="22">
+          <ellipse cx="12" cy="5" rx="9" ry="3" />
+          <path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3" />
+          <path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5" />
+        </svg>
+      </div>
+      <div>
+        <h1 class="idb-title">IndexedDB Inspector</h1>
+        <p class="idb-subtitle">Verify local users, groups, messages, transitions &amp; outbox queue in ConfeetChatDB</p>
+      </div>
+    </div>
+
+    <div class="idb-header-actions">
+      <button type="button" class="idb-btn secondary" (click)="refreshAll()" [disabled]="isLoading()">
+        {{ isLoading() ? 'Refreshing...' : 'Refresh' }}
+      </button>
+      <button type="button" class="idb-btn secondary" (click)="exportSnapshot()">
+        Export JSON
+      </button>
+      <button type="button" class="idb-btn primary" (click)="openCreateDrawer()">
+        + Add Record
+      </button>
+      <button type="button" class="idb-btn danger-outline" (click)="resetAllStores()">
+        {{ confirmResetAll() ? 'Click Again to Confirm Reset' : 'Reset DB' }}
+      </button>
+    </div>
+  </div>
+
+  @if (statusBanner(); as banner) {
+  <div class="idb-banner" [class.error]="banner.type === 'error'" [class.success]="banner.type === 'success'">
+    <span>{{ banner.text }}</span>
+    <button type="button" class="banner-close" (click)="statusBanner.set(null)">&times;</button>
+  </div>
+  }
+
+  <!-- Summary Cards -->
+  <section class="idb-stats-grid">
+    <div class="stat-card" (click)="setTab('users')" [class.active]="activeTab() === 'users'">
+      <span class="stat-label">Direct Chats (Users)</span>
+      <span class="stat-value">{{ directCount() }}</span>
+      <span class="stat-meta">{{ directUnreadCount() }} unread</span>
+    </div>
+    <div class="stat-card" (click)="setTab('groups')" [class.active]="activeTab() === 'groups'">
+      <span class="stat-label">Groups</span>
+      <span class="stat-value">{{ groupCount() }}</span>
+      <span class="stat-meta">{{ groupUnreadCount() }} unread</span>
+    </div>
+    <div class="stat-card" (click)="setTab('messages')" [class.active]="activeTab() === 'messages'">
+      <span class="stat-label">Cached Messages</span>
+      <span class="stat-value">{{ messages().length }}</span>
+      <span class="stat-meta">
+        {{ pendingTransitionsCount() }} pending · {{ sentTransitionsCount() }} sent · {{ failedTransitionsCount() }} failed
+      </span>
+    </div>
+    <div class="stat-card" (click)="setTab('pending')" [class.active]="activeTab() === 'pending'">
+      <span class="stat-label">Pending Outbox</span>
+      <span class="stat-value">{{ pendingMessages().length }}</span>
+    </div>
+    <div class="stat-card" (click)="setTab('notifications')" [class.active]="activeTab() === 'notifications'">
+      <span class="stat-label">Notifications</span>
+      <span class="stat-value">{{ notifications().length }}</span>
+      <span class="stat-meta">{{ unreadNotificationsCount() }} unread</span>
+    </div>
+    <div class="stat-card" (click)="setTab('syncMeta')" [class.active]="activeTab() === 'syncMeta'">
+      <span class="stat-label">Sync Meta</span>
+      <span class="stat-value">{{ syncMeta().length }}</span>
+    </div>
+  </section>
+
+  <!-- Toolbar: Tabs + Filters -->
+  <section class="idb-toolbar">
+    <div class="idb-tabs" role="tablist">
+      <button type="button" class="idb-tab" [class.active]="activeTab() === 'users'" (click)="setTab('users')">
+        Users ({{ directUsers().length }})
+      </button>
+      <button type="button" class="idb-tab" [class.active]="activeTab() === 'groups'" (click)="setTab('groups')">
+        Groups ({{ groups().length }})
+      </button>
+      <button type="button" class="idb-tab" [class.active]="activeTab() === 'messages'" (click)="setTab('messages')">
+        Messages ({{ filteredMessages().length }})
+      </button>
+      <button type="button" class="idb-tab" [class.active]="activeTab() === 'pending'" (click)="setTab('pending')">
+        Outbox ({{ filteredPending().length }})
+      </button>
+      <button type="button" class="idb-tab" [class.active]="activeTab() === 'notifications'" (click)="setTab('notifications')">
+        Notifications ({{ filteredNotifications().length }})
+      </button>
+      <button type="button" class="idb-tab" [class.active]="activeTab() === 'syncMeta'" (click)="setTab('syncMeta')">
+        Sync Meta ({{ filteredSyncMeta().length }})
+      </button>
+    </div>
+
+    <div class="idb-filters">
+      <input
+        type="text"
+        class="idb-input search-input"
+        [ngModel]="searchTerm()"
+        (ngModelChange)="searchTerm.set($event)"
+        placeholder="Search by ID, name, email, content..."
+      />
+
+      @if (activeTab() === 'users' || activeTab() === 'groups' || activeTab() === 'notifications') {
+      <label class="unread-toggle">
+        <input
+          type="checkbox"
+          [ngModel]="unreadOnly()"
+          (ngModelChange)="unreadOnly.set($event)"
+        />
+        <span>Unread only</span>
+      </label>
+      }
+
+      @if (activeTab() === 'messages') {
+      <input
+        type="text"
+        class="idb-input conv-filter-input"
+        [ngModel]="conversationFilter()"
+        (ngModelChange)="conversationFilter.set($event)"
+        placeholder="Filter conversationId"
+      />
+      @if (conversationFilter()) {
+      <button type="button" class="idb-btn secondary small" (click)="clearConversationFilter()">
+        Clear Conv Filter
+      </button>
+      }
+      <select
+        class="idb-select"
+        [ngModel]="transitionFilter()"
+        (ngModelChange)="transitionFilter.set($event)"
+      >
+        <option value="all">All transitions</option>
+        <option value="pending">pending</option>
+        <option value="sending">sending</option>
+        <option value="sent">sent</option>
+        <option value="delivered">delivered</option>
+        <option value="seen">seen</option>
+        <option value="failed">failed</option>
+      </select>
+      }
+
+      @if (activeTab() === 'pending') {
+      <button
+        type="button"
+        class="idb-btn primary small"
+        (click)="flushPendingNow()"
+        [disabled]="isFlushing() || pendingMessages().length === 0"
+      >
+        {{ isFlushing() ? 'Flushing...' : 'Flush Now' }}
+      </button>
+      }
+
+      <button type="button" class="idb-btn danger-outline small" (click)="clearActiveStore()">
+        {{ getClearButtonLabel() }}
+      </button>
+    </div>
+  </section>
+
+  <!-- Main Workspace -->
+  <div class="idb-workspace" [class.with-drawer]="drawerOpen()">
+    <div class="idb-table-card">
+      <!-- USERS (DIRECT CONVERSATIONS) -->
+      @if (activeTab() === 'users') {
+      <table class="idb-table">
+        <thead>
+          <tr>
+            <th>User / Peer</th>
+            <th>Conversation ID</th>
+            <th>Unread</th>
+            <th>Last Message</th>
+            <th>Updated</th>
+            <th class="actions-col">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (conv of directUsers(); track conv.id) {
+          <tr (click)="openEditDrawer('conversations', conv, conv.id)">
+            <td>
+              <div class="cell-primary">{{ getDirectPeerName(conv) }}</div>
+              <div class="cell-secondary">{{ getDirectPeerMeta(conv) }}</div>
+            </td>
+            <td class="mono">{{ conv.id }}</td>
+            <td>
+              <span class="unread-pill" [class.has-unread]="getUnreadCount(conv) > 0">
+                {{ getUnreadCount(conv) }}
+              </span>
+            </td>
+            <td class="truncate-cell">{{ conv.data?.lastMessage?.content || '—' }}</td>
+            <td>{{ formatTimestamp(conv.lastMessageAt) }}</td>
+            <td class="actions-col">
+              @if (getUnreadCount(conv) > 0) {
+              <button
+                type="button"
+                class="idb-btn secondary xs"
+                (click)="markConversationRead(conv, $event)"
+              >
+                Mark Read
+              </button>
+              }
+              <button
+                type="button"
+                class="idb-btn secondary xs"
+                (click)="viewConversationMessages(conv.id); $event.stopPropagation()"
+              >
+                Messages
+              </button>
+              <button
+                type="button"
+                class="idb-btn danger-outline xs"
+                (click)="deleteRecord('conversations', conv.id, $event)"
+              >
+                Delete
+              </button>
+            </td>
+          </tr>
+          } @empty {
+          <tr>
+            <td colspan="6" class="empty-cell">No direct user conversations cached in IndexedDB.</td>
+          </tr>
+          }
+        </tbody>
+      </table>
+      }
+
+      <!-- GROUPS -->
+      @if (activeTab() === 'groups') {
+      <table class="idb-table">
+        <thead>
+          <tr>
+            <th>Group Name</th>
+            <th>Conversation ID</th>
+            <th>Members</th>
+            <th>Unread</th>
+            <th>Last Message</th>
+            <th>Updated</th>
+            <th class="actions-col">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (conv of groups(); track conv.id) {
+          <tr (click)="openEditDrawer('conversations', conv, conv.id)">
+            <td>
+              <div class="cell-primary">{{ conv.data?.title || conv.data?.conversationName || 'Untitled Group' }}</div>
+              <div class="cell-secondary">{{ getGroupParticipantsPreview(conv) }}</div>
+            </td>
+            <td class="mono">{{ conv.id }}</td>
+            <td>{{ conv.data?.memberCount ?? conv.data?.participants?.length ?? 0 }}</td>
+            <td>
+              <span class="unread-pill" [class.has-unread]="getUnreadCount(conv) > 0">
+                {{ getUnreadCount(conv) }}
+              </span>
+            </td>
+            <td class="truncate-cell">{{ conv.data?.lastMessage?.content || '—' }}</td>
+            <td>{{ formatTimestamp(conv.lastMessageAt) }}</td>
+            <td class="actions-col">
+              @if (getUnreadCount(conv) > 0) {
+              <button
+                type="button"
+                class="idb-btn secondary xs"
+                (click)="markConversationRead(conv, $event)"
+              >
+                Mark Read
+              </button>
+              }
+              <button
+                type="button"
+                class="idb-btn secondary xs"
+                (click)="viewConversationMessages(conv.id); $event.stopPropagation()"
+              >
+                Messages
+              </button>
+              <button
+                type="button"
+                class="idb-btn danger-outline xs"
+                (click)="deleteRecord('conversations', conv.id, $event)"
+              >
+                Delete
+              </button>
+            </td>
+          </tr>
+          } @empty {
+          <tr>
+            <td colspan="7" class="empty-cell">No group conversations cached in IndexedDB.</td>
+          </tr>
+          }
+        </tbody>
+      </table>
+      }
+
+      <!-- MESSAGES -->
+      @if (activeTab() === 'messages') {
+      <table class="idb-table">
+        <thead>
+          <tr>
+            <th>Message</th>
+            <th>Conversation</th>
+            <th>Sender</th>
+            <th>Type</th>
+            <th>Transition</th>
+            <th>Created</th>
+            <th class="actions-col">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (msg of filteredMessages(); track msg.messageId) {
+          <tr (click)="openEditDrawer('messages', msg, msg.messageId)">
+            <td>
+              <div class="cell-primary truncate-cell">{{ msg.data?.content || '(empty)' }}</div>
+              <div class="cell-secondary mono">{{ msg.messageId }}</div>
+            </td>
+            <td class="mono">{{ msg.conversationId }}</td>
+            <td>
+              <div>{{ msg.data?.senderName || msg.senderId }}</div>
+              <div class="cell-secondary mono">{{ msg.senderId }}</div>
+            </td>
+            <td>
+              <span class="type-pill">{{ msg.data?.type || 'text' }}</span>
+              <span class="cell-secondary">{{ msg.isGroup ? 'group' : 'direct' }}</span>
+            </td>
+            <td>
+              <span class="transition-badge" [ngClass]="getTransitionClass(getMessageTransition(msg))">
+                {{ getMessageTransition(msg) }}
+              </span>
+              <span class="cell-secondary">s={{ msg.status }}</span>
+            </td>
+            <td>{{ formatTimestamp(msg.createdAt) }}</td>
+            <td class="actions-col">
+              <button
+                type="button"
+                class="idb-btn danger-outline xs"
+                (click)="deleteRecord('messages', msg.messageId, $event)"
+              >
+                Delete
+              </button>
+            </td>
+          </tr>
+          } @empty {
+          <tr>
+            <td colspan="7" class="empty-cell">No messages match the current filter.</td>
+          </tr>
+          }
+        </tbody>
+      </table>
+      }
+
+      <!-- PENDING OUTBOX -->
+      @if (activeTab() === 'pending') {
+      <table class="idb-table">
+        <thead>
+          <tr>
+            <th>Payload / Message ID</th>
+            <th>Event</th>
+            <th>Room ID</th>
+            <th>Transition</th>
+            <th>Retries</th>
+            <th>Next Retry</th>
+            <th class="actions-col">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (item of filteredPending(); track item.messageId) {
+          <tr (click)="openEditDrawer('pendingMessages', item, item.messageId)">
+            <td>
+              <div class="cell-primary truncate-cell">{{ item.payload?.content || '(no text)' }}</div>
+              <div class="cell-secondary mono">{{ item.messageId }}</div>
+            </td>
+            <td class="mono">{{ item.event || 'send_message' }}</td>
+            <td class="mono">{{ item.roomId }}</td>
+            <td>
+              <span class="transition-badge" [ngClass]="getTransitionClass(item.payload?.transition)">
+                {{ item.payload?.transition || 'pending' }}
+              </span>
+            </td>
+            <td>{{ item.retryCount }}</td>
+            <td>{{ item.nextRetryAt ? formatTimestamp(item.nextRetryAt) : 'Immediate on connect' }}</td>
+            <td class="actions-col">
+              <button
+                type="button"
+                class="idb-btn danger-outline xs"
+                (click)="deleteRecord('pendingMessages', item.messageId, $event)"
+              >
+                Delete
+              </button>
+            </td>
+          </tr>
+          } @empty {
+          <tr>
+            <td colspan="7" class="empty-cell">Pending outbox is empty — all messages acknowledged.</td>
+          </tr>
+          }
+        </tbody>
+      </table>
+      }
+
+      <!-- NOTIFICATIONS -->
+      @if (activeTab() === 'notifications') {
+      <table class="idb-table">
+        <thead>
+          <tr>
+            <th>Notification</th>
+            <th>Conversation ID</th>
+            <th>Read</th>
+            <th>Timestamp</th>
+            <th class="actions-col">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (notif of filteredNotifications(); track notif.id) {
+          <tr (click)="openEditDrawer('notifications', notif, notif.id)">
+            <td>
+              <div class="cell-primary">{{ notif.data?.title || notif.id }}</div>
+              <div class="cell-secondary truncate-cell">{{ notif.data?.content || '—' }}</div>
+            </td>
+            <td class="mono">{{ notif.conversationId }}</td>
+            <td>{{ notif.read ? 'Yes' : 'No' }}</td>
+            <td>{{ formatTimestamp(notif.timestamp) }}</td>
+            <td class="actions-col">
+              @if (!notif.read) {
+              <button
+                type="button"
+                class="idb-btn secondary xs"
+                (click)="markNotificationRead(notif, $event)"
+              >
+                Mark Read
+              </button>
+              }
+              <button
+                type="button"
+                class="idb-btn danger-outline xs"
+                (click)="deleteRecord('notifications', notif.id, $event)"
+              >
+                Delete
+              </button>
+            </td>
+          </tr>
+          } @empty {
+          <tr>
+            <td colspan="5" class="empty-cell">No notifications cached in IndexedDB.</td>
+          </tr>
+          }
+        </tbody>
+      </table>
+      }
+
+      <!-- SYNC META -->
+      @if (activeTab() === 'syncMeta') {
+      <table class="idb-table">
+        <thead>
+          <tr>
+            <th>Key</th>
+            <th>Last Synced</th>
+            <th>Data Preview</th>
+            <th class="actions-col">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (meta of filteredSyncMeta(); track meta.key) {
+          <tr (click)="openEditDrawer('syncMeta', meta, meta.key)">
+            <td class="mono">{{ meta.key }}</td>
+            <td>{{ formatTimestamp(meta.lastSyncedAt) }}</td>
+            <td class="mono truncate-cell">{{ meta.data ? (meta.data | json) : '—' }}</td>
+            <td class="actions-col">
+              <button
+                type="button"
+                class="idb-btn danger-outline xs"
+                (click)="deleteRecord('syncMeta', meta.key, $event)"
+              >
+                Delete
+              </button>
+            </td>
+          </tr>
+          } @empty {
+          <tr>
+            <td colspan="4" class="empty-cell">No sync metadata entries found.</td>
+          </tr>
+          }
+        </tbody>
+      </table>
+      }
+    </div>
+
+    <!-- JSON CRUD Drawer -->
+    @if (drawerOpen()) {
+    <aside class="idb-drawer">
+      <div class="drawer-header">
+        <div>
+          <h2 class="drawer-title">
+            {{ drawerMode() === 'create' ? 'New Record' : 'Inspect / Edit Record' }}
+          </h2>
+          <p class="drawer-subtitle mono">Store: {{ drawerStore() }} {{ drawerPrimaryKey() ? '• ' + drawerPrimaryKey() : '' }}</p>
+        </div>
+        <button type="button" class="banner-close" (click)="closeDrawer()">&times;</button>
+      </div>
+
+      @if (editorError()) {
+      <div class="drawer-error">{{ editorError() }}</div>
+      }
+
+      <textarea
+        class="drawer-editor mono"
+        [ngModel]="editorJson()"
+        (ngModelChange)="editorJson.set($event)"
+        spellcheck="false"
+      ></textarea>
+
+      <div class="drawer-actions">
+        @if (drawerMode() === 'create') {
+        <button type="button" class="idb-btn secondary" (click)="saveDrawerRecord(true)">
+          Insert (Strict)
+        </button>
+        }
+        <button type="button" class="idb-btn primary" (click)="saveDrawerRecord(false)">
+          {{ drawerMode() === 'create' ? 'Upsert Record' : 'Save Changes' }}
+        </button>
+        @if (drawerMode() === 'edit' && drawerPrimaryKey()) {
+        <button type="button" class="idb-btn danger-outline" (click)="deleteActiveDrawerRecord()">
+          Delete
+        </button>
+        }
+      </div>
+    </aside>
+    }
+  </div>
+</div>

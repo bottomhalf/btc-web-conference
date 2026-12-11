@@ -1,13 +1,14 @@
 import { Component, DestroyRef, effect, inject, OnDestroy, OnInit } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { CommonModule } from '@angular/common';
-import { LocalService } from '../providers/services/local.service';
-import { ConfeetSocketService, Message } from '../providers/socket/confeet-socket.service';
+import { LocalService } from '../providers/storage/local.service';
+import { ConfeetSocketService } from '../providers/socket/confeet-socket.service';
 import { Subscription } from 'rxjs';
-import { Conversation, Participant, SearchResult, UserDetail } from '../components/global-search/search.models';
+import { Conversation, Message, Participant, User, UserStatusUpdate } from '../models/chat.model';
+import { SearchResult } from '../models/search.model';
 import { ChatService } from './chat.service';
 import { Router } from '@angular/router';
-import { GetStatusName, ResponseModel, User } from '../models/model';
+import { GetStatusName, ResponseModel, SessionUser } from '../models/model';
 
 import { NotificationService } from '../notifications/services/notification.service';
 import { ServerEventService } from '../providers/socket/server-events/server-event.service';
@@ -16,7 +17,6 @@ import { TestSignalService } from '../providers/socket/client-events/call/test-s
 import { MultiUserAutocompleteComponent } from '../shared/components/multi-user-autocomplete/multi-user-autocomplete.component';
 import { NotifyGroupCreatedService } from '../providers/socket/client-events/group/notify-group-created.service';
 import { MobileChatComponent } from './mobile-chat/mobile-chat.component';
-import { UserStatusUpdate } from '../components/global-search/event.models';
 
 @Component({
     selector: 'app-chat',
@@ -32,7 +32,7 @@ export class ChatComponent implements OnInit, OnDestroy {
     recieverId?: string = null;
     filterModal: FilterModal = { pageIndex: 1, pageSize: 20, searchString: '1=1' };
     conn: any = null;
-    user: User = {
+    user: SessionUser = {
         isMicOn: false,
         isCameraOn: false,
     };
@@ -74,11 +74,11 @@ export class ChatComponent implements OnInit, OnDestroy {
     }
 
     readonly statusOptions = [
-        { value: 'available', label: 'Available', color: '#92c353', icon: '✓' },
-        { value: 'busy', label: 'Busy', color: '#c4314b', icon: '⊘' },
-        { value: 'dnd', label: 'Do not disturb', color: '#c4314b', icon: '⊝' },
-        { value: 'away', label: 'Be right back', color: '#f8d22a', icon: '○' },
-        { value: 'offline', label: 'Appear offline', color: '#8a8886', icon: '○' },
+        { value: 'available', label: 'Available', color: '#92c353', icon: 'âœ“' },
+        { value: 'busy', label: 'Busy', color: '#c4314b', icon: 'âŠ˜' },
+        { value: 'dnd', label: 'Do not disturb', color: '#c4314b', icon: 'âŠ' },
+        { value: 'away', label: 'Be right back', color: '#f8d22a', icon: 'â—‹' },
+        { value: 'offline', label: 'Appear offline', color: '#8a8886', icon: 'â—‹' },
     ] as const;
 
     private subscriptions = new Subscription();
@@ -130,9 +130,9 @@ export class ChatComponent implements OnInit, OnDestroy {
                 console.log("Received check status update:", res);
                 if (res) {
                     const statusUpdate: UserStatusUpdate = {
-                        userId: res.user_id || res.userId || '',
+                        userId: res.userId || '',
                         status: typeof res.status === 'number' ? GetStatusName(res.status) : (res.status || ''),
-                        lastSeen: res.last_seen !== undefined ? Number(res.last_seen) : (res.lastSeen !== undefined ? Number(res.lastSeen) : undefined)
+                        lastSeen: res.lastSeen !== undefined ? Number(res.lastSeen) : undefined
                     };
 
                     if (statusUpdate.userId) {
@@ -161,10 +161,10 @@ export class ChatComponent implements OnInit, OnDestroy {
         this.subscriptions.add(
             this.ws.userStatus$.subscribe((statusUpdate: any) => {
                 console.log("Received status update:", statusUpdate);
-                if (statusUpdate && (statusUpdate.user_id || statusUpdate.userId)) {
-                    const userId = statusUpdate.user_id || statusUpdate.userId;
+                if (statusUpdate && statusUpdate.userId) {
+                    const userId = statusUpdate.userId;
                     const status = typeof statusUpdate.status === 'number' ? GetStatusName(statusUpdate.status) : (statusUpdate.status || '');
-                    const lastSeen = statusUpdate.last_seen !== undefined ? Number(statusUpdate.last_seen) : (statusUpdate.lastSeen !== undefined ? Number(statusUpdate.lastSeen) : undefined);
+                    const lastSeen = statusUpdate.lastSeen !== undefined ? Number(statusUpdate.lastSeen) : undefined;
 
                     if (userId === this.currentUserId) {
                         const norm = (status || '').toLowerCase();
@@ -316,19 +316,19 @@ export class ChatComponent implements OnInit, OnDestroy {
         });
     }
 
-    isConversation(obj: UserDetail | Conversation): obj is Conversation {
+    isConversation(obj: User | Conversation): obj is Conversation {
         return (obj as Conversation).type !== undefined || (obj as Conversation).conversationType !== undefined;
     }
 
-    isGroupConversation(obj: UserDetail | Conversation): obj is Conversation {
+    isGroupConversation(obj: User | Conversation): obj is Conversation {
         return (obj as Conversation).type?.toLowerCase() === 'group' || (obj as Conversation).conversationType === 'group';
     }
 
-    startConversation(selectedConversation: UserDetail | Conversation) {
+    startConversation(selectedConversation: User | Conversation) {
         if (this.isGroupConversation(selectedConversation)) {
             this.enableConversation(selectedConversation as Conversation);
         } else {
-            this.enableNewConversation(selectedConversation as UserDetail);
+            this.enableNewConversation(selectedConversation as User);
         }
     }
 
@@ -349,7 +349,7 @@ export class ChatComponent implements OnInit, OnDestroy {
         this.chatService.searchResults.set([]);
     }
 
-    enableNewConversation(selectedUser: UserDetail) {
+    enableNewConversation(selectedUser: User) {
         // Check if conversation exists
         const existing = this.chatService.meetingRooms().findIndex(x =>
             x.participantIds.findIndex(y => y === selectedUser.userId) > -1 &&
@@ -364,17 +364,9 @@ export class ChatComponent implements OnInit, OnDestroy {
             let newConversation: Conversation = {
                 id: null,
                 avatar: selectedUser.avatar || '',
-                createdAt: new Date(),
-                createdBy: this.currentUserId,
                 description: '',
                 lastMessageAt: null,
-                lastMessageId: null,
                 memberCount: 2,
-                settings: {
-                    allowReactions: true,
-                    allowPinning: true,
-                    adminOnlyPost: false
-                },
                 title: selectedUser.username,
                 type: 'DIRECT',
                 searchableMemberInfo: [],
@@ -403,14 +395,12 @@ export class ChatComponent implements OnInit, OnDestroy {
                         status: this.userStatus
                     }
                 ],
-                deleted: false,
 
                 // Legacy fallback support for older modules
                 conversationId: null,
                 conversationType: 'direct',
                 conversationName: selectedUser.username,
-                conversationAvatar: selectedUser.avatar,
-                isActive: true
+                conversationAvatar: selectedUser.avatar
             }
 
             this.chatService.meetingRooms.update(rooms => [newConversation, ...rooms]);
@@ -476,7 +466,7 @@ export class ChatComponent implements OnInit, OnDestroy {
             return;
         }
         this.chatService.userAutocompleteSerach(query).then((res: SearchResult[]) => {
-            this.memberSearchResults = (res || []).filter(u => u.userId !== this.currentUserId);
+            this.memberSearchResults = (res || []).filter(u => (u.user?.userId || u.user?.id) !== this.currentUserId);
         });
     }
 
@@ -485,16 +475,17 @@ export class ChatComponent implements OnInit, OnDestroy {
     }
 
     removeNewGroupMember(user: SearchResult): void {
-        this.newGroupMembers = this.newGroupMembers.filter(m => m.conversationId !== user.conversationId && (!m.userId || m.userId !== user.userId));
+        const targetId = user.user?.userId || user.user?.id || user.group?.id;
+        this.newGroupMembers = this.newGroupMembers.filter(m => (m.user?.userId || m.user?.id || m.group?.id) !== targetId);
     }
 
     createGroup(): void {
         if (!this.newGroupName.trim() || this.newGroupMembers.length === 0 || this.isCreatingGroup) return;
 
         this.isCreatingGroup = true;
-        const selectedParticipants = this.newGroupMembers.reduce((acc, m) => [...acc, ...(m.participants || [])], []);
-
-        const allMembers: string[] = selectedParticipants.map(m => m.userId || '');
+        const allMembers: string[] = this.newGroupMembers
+            .map(m => m.user?.userId || m.user?.id || '')
+            .filter(id => Boolean(id));
         allMembers.push(this.currentUserId);
         const createGroupRequest: any = {
             groupName: this.newGroupName.trim(),

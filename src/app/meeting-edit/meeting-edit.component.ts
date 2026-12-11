@@ -4,11 +4,11 @@ import { FormBuilder, FormGroup, FormsModule, ReactiveFormsModule, Validators } 
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { NgbDatepickerModule, NgbDateStruct, NgbTooltipModule } from '@ng-bootstrap/ng-bootstrap';
 import { AjaxService } from '../providers/services/ajax.service';
-import { LocalService } from '../providers/services/local.service';
+import { LocalService } from '../providers/storage/local.service';
 import { ConfeetSocketService } from '../providers/socket/confeet-socket.service';
 import { JoinCallService } from '../providers/socket/client-events/call/join-call.service';
 import { CallType } from '../models/conference_call/call_model';
-import { MeetingDetail, ResponseModel, User } from '../models/model';
+import { MeetingDetail, ResponseModel, SessionUser } from '../models/model';
 import { MultiUserAutocompleteComponent } from '../shared/components/multi-user-autocomplete/multi-user-autocomplete.component';
 import { ToLocateDate } from '../providers/services/common.service';
 import { environment } from '../../environments/environment';
@@ -87,7 +87,7 @@ export class MeetingEditComponent implements OnInit {
   successMessage: string | null = null;
   durationText: string = '30m';
   showPassword: boolean = false;
-  user: User | null = null;
+  user: SessionUser | null = null;
 
   // Duration Presets (in minutes)
   readonly durationPresets = [15, 30, 45, 60, 90, 120];
@@ -334,9 +334,9 @@ export class MeetingEditComponent implements OnInit {
     // 7. Parse Participants / Attendees
     if (detail.participantsDetail && Array.isArray(detail.participantsDetail) && detail.participantsDetail.length > 0) {
       this.selectedParticipants = detail.participantsDetail.map((p: any) => {
-        const userId = p.userId || p.user_id || p.id;
-        const fName = p.firstName || p.first_name || '';
-        const lName = p.lastName || p.last_name || '';
+        const userId = p.userId || p.id;
+        const fName = p.firstName || '';
+        const lName = p.lastName || '';
         const fullName = (fName || lName) ? `${fName} ${lName}`.trim() : (p.name || p.email || userId || 'Attendee');
         return {
           userId: userId,
@@ -347,7 +347,7 @@ export class MeetingEditComponent implements OnInit {
           avatar: p.avatar || p.avatarUrl || '',
           role: p.role || 'Attendee',
           status: p.status || 'Active',
-          joinedAt: p.joinedAt || p.joined_at || null,
+          joinedAt: p.joinedAt || null,
           participantsId: p.participantsId || []
         };
       });
@@ -357,9 +357,9 @@ export class MeetingEditComponent implements OnInit {
           const parsed = JSON.parse(detail.participants);
           const list = Array.isArray(parsed) ? parsed : [parsed];
           this.selectedParticipants = list.map((p: any) => {
-            const userId = p.userId || p.user_id || p.id;
-            const fName = p.firstName || p.first_name || '';
-            const lName = p.lastName || p.last_name || '';
+            const userId = p.userId || p.id;
+            const fName = p.firstName || '';
+            const lName = p.lastName || '';
             const fullName = (fName || lName) ? `${fName} ${lName}`.trim() : (p.name || p.email || userId || 'Attendee');
             return {
               userId: userId,
@@ -377,9 +377,9 @@ export class MeetingEditComponent implements OnInit {
             if (typeof p === 'string') {
               return { userId: p, name: p, email: p };
             }
-            const userId = p.userId || p.user_id || p.id;
-            const fName = p.firstName || p.first_name || '';
-            const lName = p.lastName || p.last_name || '';
+            const userId = p.userId || p.id;
+            const fName = p.firstName || '';
+            const lName = p.lastName || '';
             const fullName = (fName || lName) ? `${fName} ${lName}`.trim() : (p.name || p.email || userId || 'Attendee');
             return {
               userId: userId,

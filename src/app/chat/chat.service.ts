@@ -1,15 +1,22 @@
-import { Injectable, Injector, signal } from '@angular/core';
-import { Subject, Subscription, filter, take } from 'rxjs';
-import { Conversation, Participant, SearchResult, UserDetail, UpdateChatDetailRequest } from '../components/global-search/search.models';
-import { HttpService } from '../providers/services/http.service';
+import { Injectable, Injector, inject, signal } from '@angular/core';
+import { Subject, Subscription, distinctUntilChanged, filter, take } from 'rxjs';
 import {
-    ConfeetSocketService, Message, MessageDelivered,
-    MessageSeen, TypingIndicator, ErrorPayload
-}
-    from '../providers/socket/confeet-socket.service';
-import { GetStatusName, ResponseModel, User } from '../models/model';
-import { LocalService } from '../providers/services/local.service';
-import { ChatDbService } from '../core/services/chat-db.service';
+    Conversation,
+    ErrorPayload,
+    Message,
+    MessageDelivered,
+    MessageSeen,
+    Participant,
+    TypingIndicator,
+    UpdateChatDetailRequest,
+} from '../models/chat.model';
+import { SearchResult } from '../models/search.model';
+import { HttpService } from '../providers/services/http.service';
+import { ConfeetSocketService, WsEvents } from '../providers/socket/confeet-socket.service';
+import { GetStatusName, ResponseModel, SessionUser } from '../models/model';
+import { LocalService } from '../providers/storage/local.service';
+import { ChatDbService } from '../providers/storage/chat-db.service';
+import { DbStore, IndexedDbService } from '../providers/storage/indexed-db.service';
 import { NotificationService } from '../notifications/services/notification.service';
 
 @Injectable({
@@ -27,7 +34,6 @@ export class ChatService {
     public meetingRooms = signal<Conversation[]>([]);
     public messages = signal<Message[]>([]);
     public searchResults = signal<SearchResult[]>([]);
-    public userSearchResults = signal<UserDetail[]>([]);
     public isLoading = signal<boolean>(false);
     public isMessagesLoading = signal<boolean>(false);
     public scrollAtBottom = signal<boolean>(false);
@@ -56,6 +62,11 @@ export class ChatService {
 
     private socketSubscriptions = new Subscription();
     private processedMessageIds = new Set<string>();
+    private readonly idb = inject(IndexedDbService);
+    private isFlushingPending = false;
+    private readonly retryPollIntervalMs = 5000;
+    private readonly baseRetryDelayMs = 5000;
+    private readonly maxRetryDelayMs = 5 * 60 * 1000; // 5 minutes
 
     constructor(private http: HttpService,
         private ws: ConfeetSocketService,
@@ -71,31 +82,69 @@ export class ChatService {
     }
 
     private startAutoRetryLoop(): void {
-        // Run every 5 seconds
-        setInterval(async () => {
-            if (!this.currentUserId) return;
-            try {
-                const pending = await this.chatDb.getAllPendingMessages();
-                if (!pending || pending.length === 0) return;
+        // Flush queued/unacknowledged messages immediately whenever WebSocket connects or reconnects
+        this.ws.isConnected$.pipe(
+            distinctUntilChanged(),
+            filter(isConnected => isConnected)
+        ).subscribe(() => {
+            this.flushPendingMessages(true);
+        });
 
-                const now = Date.now();
-                const FIFTEEN_DAYS_MS = 15 * 24 * 60 * 60 * 1000;
+        // Lightweight periodic check for exponential backoff retries
+        setInterval(() => {
+            this.flushPendingMessages(false);
+        }, this.retryPollIntervalMs);
+    }
 
-                for (const msg of pending) {
-                    if (now - msg.timestamp > FIFTEEN_DAYS_MS) {
-                        // Message expired (older than 15 days), remove from queue
-                        console.warn(`Message ${msg.messageId} expired after 15 days of retries.`);
-                        await this.chatDb.removePendingMessage(msg.messageId);
-                    } else {
-                        // Resend via WebSocket
-                        this.ws.sendMessage(msg.payload);
-                        await this.chatDb.incrementRetryCount(msg.messageId);
-                    }
+    private computeNextRetryDelayMs(attemptCount: number): number {
+        const exp = Math.min(this.maxRetryDelayMs, this.baseRetryDelayMs * Math.pow(2, Math.max(0, attemptCount - 1)));
+        const jitter = Math.round(exp * Math.random() * 0.2);
+        return exp + jitter;
+    }
+
+    async flushPendingMessages(isReconnect: boolean = false): Promise<void> {
+        if (this.isFlushingPending) return;
+        const userId = this.currentUserId || this.local.getUser()?.userId || '';
+        if (!userId || !this.ws.isConnected) return;
+        if (!this.currentUserId) {
+            this.currentUserId = userId;
+        }
+
+        this.isFlushingPending = true;
+        try {
+            const pending = await this.chatDb.getAllPendingMessages();
+            if (!pending || pending.length === 0) return;
+
+            // Preserve chronological FIFO order
+            const ordered = [...pending].sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
+            const now = Date.now();
+            const FIFTEEN_DAYS_MS = 15 * 24 * 60 * 60 * 1000;
+
+            for (const msg of ordered) {
+                if (!this.ws.isConnected) break;
+
+                if (now - msg.timestamp > FIFTEEN_DAYS_MS) {
+                    console.warn(`Message ${msg.messageId} expired after 15 days of retries.`);
+                    await this.chatDb.removePendingMessage(msg.messageId);
+                    await this.idb.update(DbStore.MESSAGES, msg.messageId, { transition: 'failed' });
+                    continue;
                 }
-            } catch (err) {
-                console.error('Error in auto-retry loop:', err);
+
+                const isDue = isReconnect
+                    ? !msg.lastAttemptAt || (now - msg.lastAttemptAt >= 1500)
+                    : (msg.nextRetryAt ?? 0) <= now;
+
+                if (!isDue) continue;
+
+                await this.ws.sendEvent(msg.event || WsEvents.SEND_MESSAGE, msg.payload);
+                const delayMs = this.computeNextRetryDelayMs((msg.retryCount || 0) + 1);
+                await this.chatDb.recordRetryAttempt(msg.messageId, Date.now() + delayMs);
             }
-        }, 30000);
+        } catch (err) {
+            console.error('Error flushing pending messages:', err);
+        } finally {
+            this.isFlushingPending = false;
+        }
     }
 
     setIsChatStatus(isActive: boolean, requestFrom: string = 'Auto') {
@@ -130,8 +179,14 @@ export class ChatService {
     updateUserStatus(userId: string, status: string, lastSeen?: number): void {
         this.searchResults.update(results => {
             return results.map(res => {
-                const parts = res.participants?.map(p => p.userId === userId ? { ...p, status: status, ...(lastSeen !== undefined ? { lastSeen } : {}) } : p) || [];
-                return { ...res, participants: parts as any };
+                if (res.user && (res.user.userId === userId || res.user.id === userId)) {
+                    return { ...res, user: { ...res.user, status } };
+                }
+                if (res.group) {
+                    const parts = res.group.participants?.map(p => p.userId === userId ? { ...p, status: status, ...(lastSeen !== undefined ? { lastSeen } : {}) } : p) || [];
+                    return { ...res, group: { ...res.group, participants: parts } };
+                }
+                return res;
             });
         });
 
@@ -197,37 +252,27 @@ export class ChatService {
         if (!results || (!results['users'] && !results['conversations'])) return this.searchResults();
 
         if (results['users']) {
-            this.searchResults.set((results['users'] as UserDetail[]).map(user => ({
-                avatar: user.avatar,
-                conversationId: user.id,
-                email: user.email,
-                userId: user.id,
-                participants: [{
-                    userId: user.id,
-                    username: user.username,
-                    firstName: user.firstName,
-                    lastName: user.lastName,
-                    email: user.email,
-                    avatar: user.avatar,
-                    joinedAt: null,
-                    role: 'member',
-                    status: (user.status || 'offline').toLowerCase()
-                }],
-                name: user.firstName + ' ' + user.lastName,
-                type: 'user',
-                designation: user.designation
+            this.searchResults.set((results['users'] as any[]).map(user => ({
+                user: {
+                    id: user.id || user.userId || '',
+                    userId: user.userId || user.id || '',
+                    username: user.username || user.email || '',
+                    firstName: user.firstName || '',
+                    lastName: user.lastName || '',
+                    email: user.email || '',
+                    avatar: user.avatar || user.avatarUrl || '',
+                    status: (user.status || 'offline').toLowerCase(),
+                    createdAt: user.createdAt,
+                    updatedAt: user.updatedAt
+                },
+                group: null
             })));
         }
 
         if (results['conversations']) {
-            let conversations = (results['conversations'] as Conversation[]).map(conversation => (<SearchResult>{
-                avatar: conversation.avatar,
-                conversationId: conversation.id,
-                participants: conversation.participants,
-                name: conversation.title,
-                type: 'group',
-                userId: null,
-                designation: null
+            let conversations: SearchResult[] = (results['conversations'] as Conversation[]).map(conversation => ({
+                user: null,
+                group: conversation
             }));
 
             this.searchResults.update((current) => [...current, ...conversations]);
@@ -274,38 +319,64 @@ export class ChatService {
         }
     }
 
-    async getMessages(conversationId: string, page: number, limit: number, append: boolean = false): Promise<void> {
+    async getMessages(conversationId: string, recipientId: string, page: number, limit: number, append: boolean = false): Promise<void> {
         if (page === 1 || !append) {
             this.isMessagesLoading.set(true);
         }
         try {
             // isLoading not set here to avoid flickering entire chat on pagination
-            const res = await this.http.get(`messages/get?id=${conversationId ?? ''}&page=${page}&limit=${limit}`);
-            if (res.isSuccess && res.responseBody && res.responseBody.searchResult.messages) {
-                var messages = res.responseBody.searchResult.messages;
-                for (let i = 0; i < messages.length; i++) {
-                    messages[i].isMentioned = this.isMentioned(messages[i]);
-                    messages[i].status = messages[i].status || 1;
+            const res = await this.http.get(`messages/get?id=${conversationId ?? ''}&recipientId=${recipientId}&page=${page}&limit=${limit}`);          
+            if (res.isSuccess && res.responseBody) {
+                var searchedMessage = res.responseBody as SearchedMessage;
+                let effectiveConversationId = conversationId;
+
+                const newConvId = searchedMessage.newConversationId?.trim();
+                if (searchedMessage.isNewConversation && newConvId) {
+                    effectiveConversationId = newConvId;
+                    const conv = this.ws.currentConversation();
+                    if (conv && (conv.id !== newConvId || conv.conversationId !== newConvId)) {
+                        this.ws.currentConversation.set({
+                            ...conv,
+                            id: newConvId,
+                            conversationId: newConvId,
+                            isNewId: searchedMessage.isNewConversation
+                        });
+                        this.ws.currentConversationId.set(newConvId);
+                        this.notificationService.setActiveConversation(newConvId);
+                        this.meetingRooms.update(rooms =>
+                            rooms.map(r => (r === conv || (r.id === conv.id && r.conversationId === conv.conversationId))
+                                ? { ...r, id: newConvId, conversationId: newConvId }
+                                : r)
+                        );
+                    }
                 }
 
-                // Get local pending messages for this conversation
-                const allPending = await this.chatDb.getAllPendingMessages();
-                const conversationPending = allPending
-                    .filter(p => p.roomId === conversationId)
-                    .map(p => p.payload)
-                    .sort((a: any, b: any) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
+                if (searchedMessage.searchResult && searchedMessage.searchResult.messages) {
+                    var messages = res.responseBody.searchResult.messages;
+                    for (let i = 0; i < messages.length; i++) {
+                        messages[i].isMentioned = this.isMentioned(messages[i]);
+                        messages[i].status = messages[i].status || 1;
+                    }
 
-                messages.reverse();
+                    // Get local pending messages for this conversation
+                    const allPending = await this.chatDb.getAllPendingMessages();
+                    const conversationPending = allPending
+                        .filter(p => p.roomId === effectiveConversationId)
+                        .map(p => p.payload)
+                        .sort((a: any, b: any) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
 
-                if (append) {
-                    if (page > 1) {
-                        this.messages.update(current => [...messages, ...current]);
+                    messages.reverse();
+
+                    if (append) {
+                        if (page > 1) {
+                            this.messages.update(current => [...messages, ...current]);
+                        } else {
+                            this.messages.set([...messages, ...conversationPending]);
+                        }
                     } else {
                         this.messages.set([...messages, ...conversationPending]);
                     }
-                } else {
-                    this.messages.set([...messages, ...conversationPending]);
-                }
+                }                
             }
         } finally {
             if (page === 1 || !append) {
@@ -328,7 +399,7 @@ export class ChatService {
     }
 
     async createConversation(userId: string, conversation: Conversation): Promise<ResponseModel> {
-        const res = await this.http.post(`conversations/create/${userId}`, conversation);
+        const res = await this.http.post(`conversations/create-conversation`, conversation);
         // If successful, we might want to refresh meeting rooms or add this one
         if (res.isSuccess) {
             this.getMeetingRooms();
@@ -448,23 +519,19 @@ export class ChatService {
         let results: SearchResult[] = [];
         if (res.isSuccess && res.responseBody && res.responseBody.data) {
             results = (res.responseBody.data as any[]).map(user => ({
-                avatar: user.avatar || '',
-                conversationId: user.id || user.userId || '',
-                participants: [{
+                user: {
+                    id: user.id || user.userId || '',
                     userId: user.userId || user.id || '',
                     username: user.username || user.email || '',
+                    email: user.email || '',
                     firstName: user.firstName || '',
                     lastName: user.lastName || '',
-                    email: user.email || '',
-                    avatar: user.avatar || '',
-                    joinedAt: null,
-                    role: 'member',
-                    status: (user.status || 'offline').toLowerCase()
-                }],
-                name: user.name || ((user.firstName || '') + ' ' + (user.lastName || '')).trim() || user.email || 'Unknown',
-                type: 'user',
-                userId: user.userId || user.id || '',
-                designation: user.designation || user.email || 'Member'
+                    avatar: user.avatar || user.avatarUrl || '',
+                    status: (user.status || 'offline').toLowerCase(),
+                    createdAt: user.createdAt,
+                    updatedAt: user.updatedAt
+                },
+                group: null
             }));
             this.searchResults.set(results);
         } else {
@@ -484,7 +551,6 @@ export class ChatService {
         this.messages.set([]);
         this.meetingRooms.set([]);
         this.searchResults.set([]);
-        this.userSearchResults.set([]);
     }
 
     // ==========================================
@@ -560,7 +626,14 @@ export class ChatService {
         if (message.senderId === this.currentUserId) {
             if (this.notificationService.activeConversationId() === message.conversationId) {
                 this.messages.update(msgs =>
-                    msgs.map(x => x.messageId === message.messageId ? { ...x, status: message.status || 1, id: message.id } : x)
+                    msgs.map(x => x.messageId === message.messageId
+                        ? {
+                            ...x,
+                            status: message.status || 1,
+                            id: message.id,
+                            transition: message.transition || (x.transition === 'delivered' || x.transition === 'seen' ? x.transition : 'sent')
+                        }
+                        : x)
                 );
             }
             // Remove from IndexedDB once acknowledged by the server
@@ -576,6 +649,21 @@ export class ChatService {
         }
     }
 
+    private toEpochMillis(value: any): number {
+        if (!value) return 0;
+        const num = Number(value);
+        if (!isNaN(num)) return num;
+        const ts = new Date(value).getTime();
+        return isNaN(ts) ? 0 : ts;
+    }
+
+    private toDateOrNull(value: any): Date | null {
+        if (!value) return null;
+        const num = Number(value);
+        const date = !isNaN(num) ? new Date(num) : new Date(value);
+        return isNaN(date.getTime()) ? null : date;
+    }
+
     private handleInitUserList(message: any) {
         let rawConversations: any[] = [];
         if (message && message.conversations && Array.isArray(message.conversations)) {
@@ -585,52 +673,48 @@ export class ChatService {
         }
 
         rawConversations.sort((a, b) => {
-            const timeA = a.last_message_at ? Number(a.last_message_at) : 0;
-            const timeB = b.last_message_at ? Number(b.last_message_at) : 0;
+            const timeA = this.toEpochMillis(a.lastMessageAt);
+            const timeB = this.toEpochMillis(b.lastMessageAt);
             return timeB - timeA;
         });
 
         if (rawConversations.length > 0 || (message && message.conversations)) {
             const mappedRooms: Conversation[] = (rawConversations || []).map((conv: any) => {
-                const members = conv.members || [];
+                const members = conv.participants || conv.members || [];
                 const participants: Participant[] = members.map((m: any) => ({
-                    userId: m.user_id || m.userId || '',
+                    userId: m.userId || '',
                     username: m.email || m.username || '',
-                    firstName: m.first_name || m.firstName || '',
-                    lastName: m.last_name || m.lastName || '',
+                    firstName: m.firstName || '',
+                    lastName: m.lastName || '',
                     email: m.email || '',
                     avatar: m.avatar || '',
-                    joinedAt: null,
+                    joinedAt: this.toDateOrNull(m.joinedAt),
                     role: m.role || 'member',
                     status: GetStatusName(m.status),
-                    lastSeen: m.last_seen || m.lastSeen || 0
+                    lastSeen: m.lastSeen || 0
                 }));
                 const participantIds = participants.map(p => p.userId);
+                const convId = conv.id || conv.conversationId || '';
 
                 return {
-                    id: conv.id || conv.conversation_id || conv.conversationId || '',
+                    id: convId,
                     avatar: conv.avatar || '',
-                    createdAt: null,
-                    createdBy: '',
-                    description: '',
-                    lastMessageAt: conv.last_message_at ? new Date(conv.last_message_at) : null,
-                    lastMessageId: conv.last_message ? (conv.last_message.messageId || '') : '',
-                    memberCount: participants.length,
-                    settings: null,
+                    description: conv.description || '',
+                    lastMessageAt: this.toDateOrNull(conv.lastMessageAt),
+                    memberCount: conv.memberCount ?? participants.length,
                     title: conv.title || conv.conversationName || '',
                     type: (conv.type || '').toUpperCase() === 'GROUP' ? 'GROUP' : 'DIRECT',
                     searchableMemberInfo: [],
                     participantIds: participantIds,
                     participants: participants,
-                    deleted: false,
+                    isNewId: false,
 
                     // Legacy fallback fields for backward compatibility
-                    conversationId: conv.id || conv.conversation_id || conv.conversationId || '',
+                    conversationId: convId,
                     conversationType: (conv.type || '').toLowerCase() === 'group' ? 'group' : 'direct',
                     conversationName: conv.title || conv.conversationName || '',
                     conversationAvatar: conv.avatar || '',
-                    lastMessage: conv.last_message || null,
-                    isActive: true
+                    lastMessage: conv.lastMessage || null
                 };
             });
 
@@ -648,17 +732,18 @@ export class ChatService {
             }
 
             this.meetingRooms.set(uniqueRooms);
+            void this.notificationService.hydrateFromIdb();
         }
 
-        let chatUsers: User[] = [];
-        let users: User[] = [];
-        let groups: User[] = [];
-        if (message && message["conversation_users"]) {
-            users = message["conversation_users"] as User[];
+        let chatUsers: SessionUser[] = [];
+        let users: SessionUser[] = [];
+        let groups: SessionUser[] = [];
+        if (message && message["conversationUsers"]) {
+            users = message["conversationUsers"] as SessionUser[];
         }
 
-        if (message && message["conversation_groups"]) {
-            groups = message["conversation_groups"] as User[];
+        if (message && message["conversationGroups"]) {
+            groups = message["conversationGroups"] as SessionUser[];
         }
     }
 
@@ -692,13 +777,8 @@ export class ChatService {
         if (this.updateMessageState(message)) return;
 
         if (this.notificationService.activeConversationId() !== message.conversationId) {
-            // Increment unread count for this conversation
-            this.notificationService.unreadCounts.update(counts => {
-                const newCounts = new Map(counts);
-                const current = Number(newCounts.get(message.conversationId)) || 0;
-                newCounts.set(message.conversationId, current + 1);
-                return newCounts;
-            });
+            // Increment unread count (signal + IndexedDB) for this conversation
+            this.notificationService.incrementUnread(message.conversationId);
             const senderName = (message as any).senderName;
             // Show notification
             this.notificationService.showNotification({
@@ -749,7 +829,9 @@ export class ChatService {
             // Mark as delivered in UI
             console.log('Message delivered:', delivered.id);
             this.messages.update(msgs =>
-                msgs.map(x => x.id === delivered.id ? { ...x, status: 2 } : x)
+                msgs.map(x => x.id === delivered.id
+                    ? { ...x, status: 2, transition: x.transition === 'seen' ? 'seen' : 'delivered' }
+                    : x)
             );
         }
     }
@@ -764,13 +846,17 @@ export class ChatService {
                     if (x.messageId === seen.messageId) {
                         const seenByUserIds = x.seenByUserIds || [];
                         const updatedSeenByUserIds = seenByUserIds.includes(seen.userId) ? seenByUserIds : [...seenByUserIds, seen.userId];
-                        return { ...x, status: 3, seenByUserIds: updatedSeenByUserIds };
+                        return { ...x, status: 3, transition: 'seen', seenByUserIds: updatedSeenByUserIds };
                     }
                     return x;
                 })
             );
 
             console.log('Message seen: ', seen.messageId);
+        }
+
+        if (seen.userId === this.currentUserId && seen.conversationId) {
+            this.notificationService.markConversationRead(seen.conversationId);
         }
     }
 
@@ -811,4 +897,12 @@ export class ChatService {
         this.socketSubscriptions.unsubscribe();
         this.socketSubscriptions = new Subscription();
     }
+}
+
+
+export interface SearchedMessage {
+    searchResult: any;
+    userStatus: any;
+    isNewConversation: boolean;
+    newConversationId: string;
 }

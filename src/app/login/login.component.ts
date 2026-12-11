@@ -1,7 +1,7 @@
 import { CommonModule } from '@angular/common';
 import { Component, OnInit } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { iNavigation } from '../providers/services/iNavigation';
+import { iNavigation } from '../providers/storage/iNavigation';
 import { HttpService } from '../providers/services/http.service';
 import { ChatPage } from '../models/constant';
 

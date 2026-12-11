@@ -2,7 +2,7 @@ import { Injectable } from '@angular/core';
 import { HttpBackend, HttpClient } from '@angular/common/http';
 import { firstValueFrom, of } from 'rxjs';
 import { catchError } from 'rxjs/operators';
-import { JwtService } from './jwt.service';
+import { JwtService } from '../storage/jwt.service';
 import { environment } from '../../../environments/environment';
 import { AccessToken } from '../../models/constant';
 
@@ -22,11 +22,11 @@ export class AuthInitService {
 
   initialize(): Promise<boolean> {
     const url = `${environment.appServerBaseUrl}auth/v1/regenerateToken`;
-    // ── Guard 1: Document Visibility ──────────────────────────────────────────
+    // â”€â”€ Guard 1: Document Visibility â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     // If the browser is pre-fetching or loading this in a background tab,
     // document.visibilityState will be 'hidden' or 'prerender'.
     if (document.visibilityState !== 'visible') {
-      console.log('[AuthInit] Skipping silent refresh — document not visible (pre-fetch/background load).');
+      console.log('[AuthInit] Skipping silent refresh â€” document not visible (pre-fetch/background load).');
       return Promise.resolve(false);
     }
 
