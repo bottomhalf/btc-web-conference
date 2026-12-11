@@ -732,6 +732,7 @@ export class ChatService {
             }
 
             this.meetingRooms.set(uniqueRooms);
+            void this.notificationService.hydrateFromIdb();
         }
 
         let chatUsers: SessionUser[] = [];
@@ -776,13 +777,8 @@ export class ChatService {
         if (this.updateMessageState(message)) return;
 
         if (this.notificationService.activeConversationId() !== message.conversationId) {
-            // Increment unread count for this conversation
-            this.notificationService.unreadCounts.update(counts => {
-                const newCounts = new Map(counts);
-                const current = Number(newCounts.get(message.conversationId)) || 0;
-                newCounts.set(message.conversationId, current + 1);
-                return newCounts;
-            });
+            // Increment unread count (signal + IndexedDB) for this conversation
+            this.notificationService.incrementUnread(message.conversationId);
             const senderName = (message as any).senderName;
             // Show notification
             this.notificationService.showNotification({
@@ -833,7 +829,9 @@ export class ChatService {
             // Mark as delivered in UI
             console.log('Message delivered:', delivered.id);
             this.messages.update(msgs =>
-                msgs.map(x => x.id === delivered.id ? { ...x, status: 2 } : x)
+                msgs.map(x => x.id === delivered.id
+                    ? { ...x, status: 2, transition: x.transition === 'seen' ? 'seen' : 'delivered' }
+                    : x)
             );
         }
     }
@@ -848,13 +846,17 @@ export class ChatService {
                     if (x.messageId === seen.messageId) {
                         const seenByUserIds = x.seenByUserIds || [];
                         const updatedSeenByUserIds = seenByUserIds.includes(seen.userId) ? seenByUserIds : [...seenByUserIds, seen.userId];
-                        return { ...x, status: 3, seenByUserIds: updatedSeenByUserIds };
+                        return { ...x, status: 3, transition: 'seen', seenByUserIds: updatedSeenByUserIds };
                     }
                     return x;
                 })
             );
 
             console.log('Message seen: ', seen.messageId);
+        }
+
+        if (seen.userId === this.currentUserId && seen.conversationId) {
+            this.notificationService.markConversationRead(seen.conversationId);
         }
     }
 

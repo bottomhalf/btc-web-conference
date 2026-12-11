@@ -1,6 +1,6 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { filter, map, Observable, Subject, takeUntil, BehaviorSubject } from 'rxjs';
-import { SessionUser } from '../../models/model';
+import { GetStatusName, SessionUser } from '../../models/model';
 import {
     Conversation,
     ErrorPayload,
@@ -8,13 +8,14 @@ import {
     MessageDelivered,
     MessageSeen,
     MessageTransition,
+    Participant,
     PongPayload,
     TypingIndicator,
     WsEvent,
 } from '../../models/chat.model';
 import { environment } from '../../../environments/environment';
 import { DbStore, IndexedDbService } from '../storage/indexed-db.service';
-import { MessageRecord } from '../storage/chat-db.service';
+import { ConversationRecord, MessageRecord } from '../storage/chat-db.service';
 
 @Injectable({
     providedIn: 'root',
@@ -23,6 +24,7 @@ export class ConfeetSocketService {
     private readonly idb = inject(IndexedDbService);
     private ws: WebSocket | null = null;
     private messageSubject = new Subject<WsEvent>();
+    private incomingQueue: Promise<void> = Promise.resolve();
     private isConnectedSubject = new BehaviorSubject<boolean>(false);
     public isConnected$ = this.isConnectedSubject.asObservable();
 
@@ -128,12 +130,13 @@ export class ConfeetSocketService {
             this.isConnectedSubject.next(true);
         };
 
+        // Single Incoming Gate: queue frames FIFO so IndexedDB commits before UI dispatch
         this.ws.onmessage = (event) => {
-            try {
-                this.messageSubject.next(JSON.parse(event.data));
-            } catch (err) {
-                console.error('Error parsing WS message:', err);
-            }
+            this.incomingQueue = this.incomingQueue
+                .then(() => this.handleIncomingFrame(event.data))
+                .catch((err) => {
+                    console.error('[IncomingGate] Error handling WS message:', err);
+                });
         };
 
         this.ws.onerror = (error) => {
@@ -344,28 +347,275 @@ export class ConfeetSocketService {
                 data: snapshot,
             };
             await this.idb.upsert(DbStore.MESSAGES, record);
-
-            const storedConv = await this.idb.getById(DbStore.CONVERSATIONS, msg.conversationId);
-            if (storedConv) {
-                const updatedLastMsg = {
-                    messageId: msg.messageId,
-                    content: msg.content || '',
-                    senderId: msg.senderId || this.senderId || '',
-                    senderName: msg.senderName || '',
-                    sentAt: new Date(createdAtMs),
-                };
-                await this.idb.update(DbStore.CONVERSATIONS, msg.conversationId, {
-                    lastMessageAt: createdAtMs,
-                    data: {
-                        ...storedConv.data,
-                        lastMessageAt: new Date(createdAtMs),
-                        lastMessage: updatedLastMsg,
-                    },
-                });
-            }
+            await this.updateConversationLastMessageInIdb(msg, createdAtMs);
         } catch (err) {
             console.error('[OutgoingGate] Failed to persist outgoing message to IndexedDB:', err);
         }
+    }
+
+    private async updateConversationLastMessageInIdb(msg: Message, sentAtMs: number): Promise<void> {
+        const storedConv = await this.idb.getById(DbStore.CONVERSATIONS, msg.conversationId);
+        if (!storedConv) return;
+
+        const updatedLastMsg = {
+            messageId: msg.messageId,
+            content: msg.content || '',
+            senderId: msg.senderId || this.senderId || '',
+            senderName: msg.senderName || '',
+            sentAt: new Date(sentAtMs),
+        };
+        await this.idb.update(DbStore.CONVERSATIONS, msg.conversationId, {
+            lastMessageAt: sentAtMs,
+            data: {
+                ...storedConv.data,
+                lastMessageAt: new Date(sentAtMs),
+                lastMessage: updatedLastMsg,
+            },
+        });
+    }
+
+    private async handleIncomingFrame(rawData: string): Promise<void> {
+        const wsEvent = JSON.parse(rawData) as WsEvent;
+        if (
+            (wsEvent.event === WsEvents.NEW_MESSAGE || wsEvent.event === WsEvents.MESSAGE_SENT) &&
+            typeof wsEvent.payload === 'string'
+        ) {
+            wsEvent.payload = this.decodeBase64JsonIfNeeded(wsEvent.payload);
+        }
+
+        await this.persistIncomingEventToIdb(wsEvent);
+        this.messageSubject.next(wsEvent);
+    }
+
+    private decodeBase64JsonIfNeeded(payload: string): unknown {
+        try {
+            return JSON.parse(atob(payload));
+        } catch {
+            return payload;
+        }
+    }
+
+    private transitionRank(transition?: MessageTransition): number {
+        switch (transition) {
+            case 'failed': return 0;
+            case 'pending': return 1;
+            case 'sending': return 2;
+            case 'sent': return 3;
+            case 'delivered': return 4;
+            case 'seen': return 5;
+            default: return -1;
+        }
+    }
+
+    private async persistIncomingEventToIdb(wsEvent: WsEvent): Promise<void> {
+        try {
+            switch (wsEvent.event) {
+                case WsEvents.NEW_MESSAGE:
+                case WsEvents.MESSAGE_SENT:
+                case WsEvents.SEND_NOTIFICATION:
+                    await this.persistIncomingChatMessage(wsEvent.payload);
+                    break;
+                case WsEvents.INIT_USERLIST:
+                    await this.persistIncomingInitUserList(wsEvent.payload);
+                    break;
+                case WsEvents.DELIVERED:
+                    await this.persistIncomingDelivered(wsEvent.payload as MessageDelivered);
+                    break;
+                case WsEvents.MARK_SEEN:
+                    await this.persistIncomingSeen(wsEvent.payload as MessageSeen);
+                    break;
+                case WsEvents.MESSAGE_REACTED:
+                    await this.persistIncomingReaction(wsEvent.payload);
+                    break;
+                default:
+                    break;
+            }
+        } catch (err) {
+            console.error(`[IncomingGate] Failed to persist "${wsEvent.event}" to IndexedDB:`, err);
+        }
+    }
+
+    private async persistIncomingChatMessage(payload: unknown): Promise<void> {
+        const msg = payload as Message | null;
+        if (!msg || typeof msg !== 'object') return;
+        const messageId = msg.messageId || msg.id;
+        if (!messageId || !msg.conversationId) return;
+
+        msg.messageId = messageId;
+        const existing = await this.idb.getById(DbStore.MESSAGES, messageId);
+        const incomingTransition: MessageTransition =
+            msg.transition ||
+            (msg.status === 3 ? 'seen' : msg.status === 2 ? 'delivered' : 'sent');
+
+        const effectiveTransition =
+            this.transitionRank(existing?.transition) > this.transitionRank(incomingTransition)
+                ? existing!.transition!
+                : incomingTransition;
+        const effectiveStatus = Math.max(existing?.status ?? 0, msg.status ?? 1);
+        const createdAtMs = existing?.createdAt ?? this.toEpochMillis(msg.createdAt);
+
+        msg.transition = effectiveTransition;
+        msg.status = effectiveStatus;
+
+        const isGroup = existing?.isGroup ?? (await this.resolveIsGroup(msg.conversationId));
+        const snapshot: Message = { ...(existing?.data || {}), ...msg, messageId, transition: effectiveTransition, status: effectiveStatus };
+
+        const record: MessageRecord = {
+            messageId,
+            conversationId: msg.conversationId,
+            type: isGroup ? 'group' : 'direct',
+            isGroup,
+            senderId: msg.senderId || existing?.senderId || '',
+            createdAt: createdAtMs,
+            status: effectiveStatus,
+            transition: effectiveTransition,
+            data: snapshot,
+        };
+        await this.idb.upsert(DbStore.MESSAGES, record);
+
+        if (msg.senderId === this.senderId) {
+            await this.idb.delete(DbStore.PENDING_MESSAGES, messageId);
+        }
+        await this.updateConversationLastMessageInIdb(snapshot, createdAtMs);
+    }
+
+    private async persistIncomingInitUserList(message: any): Promise<void> {
+        let rawConversations: any[] = [];
+        if (message && Array.isArray(message.conversations)) {
+            rawConversations = message.conversations;
+        } else if (Array.isArray(message)) {
+            rawConversations = message;
+        }
+        if (rawConversations.length === 0) return;
+
+        const existingList = await this.idb.getAll(DbStore.CONVERSATIONS);
+        const existingMap = new Map<string, ConversationRecord>(existingList.map((c) => [c.id, c]));
+
+        const records: ConversationRecord[] = [];
+        for (const conv of rawConversations) {
+            const convId = conv?.id || conv?.conversationId || '';
+            if (!convId) continue;
+
+            const existing = existingMap.get(convId);
+            const unreadCount =
+                conv.unreadCount !== undefined
+                    ? Math.max(0, Number(conv.unreadCount) || 0)
+                    : (existing?.unreadCount ?? 0);
+
+            const members = conv.participants || conv.members || [];
+            const participants: Participant[] = members.map((m: any) => ({
+                userId: m.userId || '',
+                username: m.email || m.username || '',
+                firstName: m.firstName || '',
+                lastName: m.lastName || '',
+                email: m.email || '',
+                avatar: m.avatar || '',
+                joinedAt: m.joinedAt ? new Date(this.toEpochMillis(m.joinedAt)) : null,
+                role: m.role || 'member',
+                status: typeof m.status === 'number' ? GetStatusName(m.status) : (m.status || ''),
+                lastSeen: m.lastSeen || 0,
+            }));
+            const isGroup = (conv.type || '').toUpperCase() === 'GROUP';
+            const lastMessageAtMs = conv.lastMessageAt ? this.toEpochMillis(conv.lastMessageAt) : 0;
+
+            const mappedConv: Conversation = {
+                id: convId,
+                avatar: conv.avatar || '',
+                description: conv.description || '',
+                lastMessageAt: lastMessageAtMs ? new Date(lastMessageAtMs) : null,
+                memberCount: conv.memberCount ?? participants.length,
+                title: conv.title || conv.conversationName || '',
+                type: isGroup ? 'GROUP' : 'DIRECT',
+                searchableMemberInfo: conv.searchableMemberInfo || [],
+                participantIds: participants.map((p) => p.userId || '').filter(Boolean),
+                participants,
+                isNewId: false,
+                conversationId: convId,
+                conversationType: isGroup ? 'group' : 'direct',
+                conversationName: conv.title || conv.conversationName || '',
+                conversationAvatar: conv.avatar || '',
+                lastMessage: conv.lastMessage || null,
+                unreadCount,
+            };
+
+            records.push({
+                id: convId,
+                type: isGroup ? 'group' : 'direct',
+                isGroup,
+                lastMessageAt: lastMessageAtMs,
+                unreadCount,
+                data: mappedConv,
+            });
+        }
+
+        if (records.length > 0) {
+            await this.idb.insertMany(DbStore.CONVERSATIONS, records);
+            await this.idb.upsert(DbStore.SYNC_META, {
+                key: 'init_userlist',
+                lastSyncedAt: Date.now(),
+                data: { conversationCount: records.length },
+            });
+        }
+    }
+
+    private async persistIncomingDelivered(delivered: MessageDelivered): Promise<void> {
+        if (!delivered || !delivered.id) return;
+        const matched = await this.idb.filter(
+            DbStore.MESSAGES,
+            (r) => r.data?.id === delivered.id || r.messageId === delivered.id
+        );
+        for (const existing of matched) {
+            const transition: MessageTransition = existing.transition === 'seen' ? 'seen' : 'delivered';
+            const status = Math.max(existing.status ?? 0, 2);
+            await this.idb.update(DbStore.MESSAGES, existing.messageId, {
+                status,
+                transition,
+                data: { ...existing.data, status, transition },
+            });
+        }
+    }
+
+    private async persistIncomingSeen(seen: MessageSeen): Promise<void> {
+        if (!seen || !seen.messageId) return;
+        const existing = await this.idb.getById(DbStore.MESSAGES, seen.messageId);
+        if (!existing) return;
+
+        const currentSeenIds = existing.data?.seenByUserIds || [];
+        const updatedSeenIds =
+            seen.userId && !currentSeenIds.includes(seen.userId)
+                ? [...currentSeenIds, seen.userId]
+                : currentSeenIds;
+
+        await this.idb.update(DbStore.MESSAGES, existing.messageId, {
+            status: 3,
+            transition: 'seen',
+            data: {
+                ...existing.data,
+                status: 3,
+                transition: 'seen',
+                seenByUserIds: updatedSeenIds,
+            },
+        });
+    }
+
+    private async persistIncomingReaction(event: any): Promise<void> {
+        const payload = event && event.payload ? event.payload : event;
+        if (!payload || !payload.messageId) return;
+
+        let target = await this.idb.getById(DbStore.MESSAGES, payload.messageId);
+        if (!target) {
+            const matches = await this.idb.filter(
+                DbStore.MESSAGES,
+                (r) => r.data?.id === payload.messageId
+            );
+            target = matches[0];
+        }
+        if (!target) return;
+
+        const reactions = payload.reactions || [];
+        await this.idb.update(DbStore.MESSAGES, target.messageId, {
+            data: { ...target.data, reactions },
+        });
     }
 
     private async updateOutgoingTransitionInIdb(

@@ -63,6 +63,7 @@ export interface Conversation {
   conversationAvatar?: string | null;
   conversationType?: 'direct' | 'group' | string | null;
   lastMessage?: LastMessage | null;
+  unreadCount?: number;
 }
 
 export interface MemberUpdateDetail {

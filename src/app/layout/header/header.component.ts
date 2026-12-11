@@ -13,6 +13,8 @@ import { PagedResponse, SessionUser } from '../../models/model';
 import { User } from '../../models/chat.model';
 import { GlobalSearchComponent } from "../../components/global-search/global-search.component";
 import { ChatService } from '../../chat/chat.service';
+import { IdbInspectorPage } from '../../models/constant';
+import { hasIdbInspectorAccess } from '../../providers/auth.guard';
 
 @Component({
     selector: 'app-header',
@@ -64,6 +66,19 @@ export class HeaderComponent {
                 this.chatService.triggerCreateGroup();
             });
         }
+    }
+
+    get canAccessIdbInspector(): boolean {
+        return hasIdbInspectorAccess(this.localService);
+    }
+
+    isIdbInspectorActive(): boolean {
+        return this.router.url.includes(IdbInspectorPage);
+    }
+
+    openIdbInspector(): void {
+        if (!this.canAccessIdbInspector) return;
+        this.router.navigate([`/${IdbInspectorPage}`]);
     }
 
     // ===== Status Popover =====

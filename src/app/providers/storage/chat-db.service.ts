@@ -19,6 +19,7 @@ export interface ConversationRecord {
   type: 'direct' | 'group';
   isGroup: boolean;
   lastMessageAt: number;
+  unreadCount?: number;
   data: Conversation;
 }
 

@@ -54,6 +54,9 @@ export interface SessionUser {
   token?: string;
   isLogin?: boolean;
   status?: 'online' | 'away' | 'busy' | 'offline';
+  role?: string;
+  roles?: string[];
+  permissions?: string[];
 }
 
 export enum PresenceStatus {
