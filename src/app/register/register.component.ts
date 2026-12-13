@@ -4,11 +4,16 @@ import { FormsModule, ReactiveFormsModule, FormBuilder, FormGroup, Validators } 
 import { iNavigation } from '../providers/storage/iNavigation';
 import { HttpService } from '../providers/services/http.service';
 import { Router } from '@angular/router';
+import { LandingPage } from '../models/constant';
+import {
+  MessageDialogComponent,
+  MessageDialogType,
+} from '../shared/components/message-dialog/message-dialog.component';
 
 @Component({
   selector: 'app-register',
   standalone: true,
-  imports: [CommonModule, FormsModule, ReactiveFormsModule],
+  imports: [CommonModule, FormsModule, ReactiveFormsModule, MessageDialogComponent],
   templateUrl: './register.component.html',
   styleUrl: './register.component.css'
 })
@@ -16,6 +21,11 @@ export class RegisterComponent implements OnInit {
   registerForm!: FormGroup;
   isSubmitted: boolean = false;
   isLoading: boolean = false;
+  dialogOpen: boolean = false;
+  dialogType: MessageDialogType = 'info';
+  dialogTitle: string = '';
+  dialogMessage: string = '';
+  private redirectHomeOnConfirm: boolean = false;
 
   constructor(
     private fb: FormBuilder,
@@ -26,10 +36,9 @@ export class RegisterComponent implements OnInit {
 
   ngOnInit(): void {
     this.registerForm = this.fb.group({
-      firstName: ['', [Validators.required]],
-      lastName: ['', [Validators.required]],
-      mobile: ['', [Validators.required]],
-      email: ['', [Validators.required, Validators.email]]
+      fullName: ['', [Validators.required]],
+      email: ['', [Validators.required, Validators.email]],
+      mobile: ['', [Validators.required]]
     });
   }
 
@@ -37,26 +46,69 @@ export class RegisterComponent implements OnInit {
     this.nav.navigate('login', null);
   }
 
+  onDialogConfirm(): void {
+    const shouldRedirect = this.redirectHomeOnConfirm;
+    this.dialogOpen = false;
+    this.redirectHomeOnConfirm = false;
+    if (shouldRedirect) {
+      this.router.navigate([`/${LandingPage}`]);
+    }
+  }
+
+  private showDialog(type: MessageDialogType, title: string, message: string, redirectHome: boolean): void {
+    this.dialogType = type;
+    this.dialogTitle = title;
+    this.dialogMessage = message;
+    this.redirectHomeOnConfirm = redirectHome;
+    this.dialogOpen = true;
+  }
+
   register() {
     this.isSubmitted = true;
-    if (this.registerForm.invalid) {
+    if (this.registerForm.invalid || this.isLoading) {
       return;
     }
 
     this.isLoading = true;
-    const user = this.registerForm.value;
+    const raw = this.registerForm.value;
+    const user = {
+      fullName: (raw.fullName || '').trim(),
+      mobile: (raw.mobile || '').trim(),
+      email: (raw.email || '').trim(),
+    };
 
-    this.httpService.post("users/register", user).then((res: any) => {
+    this.httpService.post("users/register", user, { maxRetries: 0, timeoutMs: 60000 }).then((res: any) => {
       this.isLoading = false;
-      if (res.httpStatusCode == 200 || res.httpStatusCode == 201) {
-        alert("Registration successful. Check your email for login details.");
-        this.router.navigate(['/login']);
+      const isOk =
+        res?.isSuccess === true ||
+        res?.httpStatusCode == 200 ||
+        res?.httpStatusCode == 201 ||
+        Boolean(res?.id || res?.email);
+
+      if (isOk) {
+        this.showDialog(
+          'success',
+          'Registration Successful',
+          'Your account has been created. Please check your email for login details.',
+          true
+        );
       } else {
-        alert(res.message || "Registration failed. Please try again.");
+        const errMsg =
+          res?.responseBody?.httpStatusMessage ||
+          res?.httpStatusMessage ||
+          res?.message ||
+          res?.errorMessage ||
+          "Registration failed. Please try again.";
+        this.showDialog('error', 'Registration Failed', errMsg, false);
       }
     }).catch(e => {
       this.isLoading = false;
-      alert("Registration failed. Please try again.");
+      const errMsg =
+        e?.error?.httpStatusMessage ||
+        e?.httpStatusMessage ||
+        e?.message ||
+        "Registration failed. Please try again.";
+      this.showDialog('error', 'Registration Failed', errMsg, false);
     });
   }
 }

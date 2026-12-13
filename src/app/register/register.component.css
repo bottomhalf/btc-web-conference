@@ -147,7 +147,7 @@
   position: relative;
   z-index: 10;
   width: 100%;
-  max-width: 620px;
+  max-width: 540px;
   padding: 0;
   margin: auto;
 }
@@ -226,7 +226,7 @@
 
 /* FORM STYLES */
 .form-group {
-  margin-bottom: 1.25rem;
+  margin-bottom: 1.1rem;
 }
 
 .form-group label {
