@@ -36,7 +36,8 @@ export class RegisterComponent implements OnInit {
 
   ngOnInit(): void {
     this.registerForm = this.fb.group({
-      fullName: ['', [Validators.required]],
+      firstName: ['', [Validators.required]],
+      lastName: ['', [Validators.required]],
       email: ['', [Validators.required, Validators.email]],
       mobile: ['', [Validators.required]]
     });
@@ -72,7 +73,8 @@ export class RegisterComponent implements OnInit {
     this.isLoading = true;
     const raw = this.registerForm.value;
     const user = {
-      fullName: (raw.fullName || '').trim(),
+      firstName: (raw.firstName || '').trim(),
+      lastName: (raw.lastName || '').trim(),
       mobile: (raw.mobile || '').trim(),
       email: (raw.email || '').trim(),
     };

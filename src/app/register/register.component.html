@@ -38,17 +38,32 @@
       </div>
 
       <form [formGroup]="registerForm" (ngSubmit)="register()" class="login-form">
-        <!-- Full Name Input -->
-        <div class="form-group">
-          <label for="register-full-name">Full Name</label>
-          <div class="input-wrapper">
-            <i class="fas fa-user input-icon"></i>
-            <input id="register-full-name" type="text" autocomplete="name" placeholder="John Doe"
-              class="form-control-dark" formControlName="fullName"
-              [ngClass]="{ 'is-invalid': isSubmitted && registerForm.get('fullName')?.invalid }" />
+        <div class="row">
+          <!-- First Name Input -->
+          <div class="form-group col-md-6">
+            <label for="register-first-name">First Name</label>
+            <div class="input-wrapper">
+              <i class="fas fa-user input-icon"></i>
+              <input id="register-first-name" type="text" autocomplete="given-name" placeholder="John"
+                class="form-control-dark" formControlName="firstName"
+                [ngClass]="{ 'is-invalid': isSubmitted && registerForm.get('firstName')?.invalid }" />
+            </div>
+            <div class="error-msg" *ngIf="isSubmitted && registerForm.get('firstName')?.hasError('required')">First Name
+              is required</div>
           </div>
-          <div class="error-msg" *ngIf="isSubmitted && registerForm.get('fullName')?.hasError('required')">Full Name
-            is required</div>
+
+          <!-- Last Name Input -->
+          <div class="form-group col-md-6">
+            <label for="register-last-name">Last Name</label>
+            <div class="input-wrapper">
+              <i class="fas fa-user input-icon"></i>
+              <input id="register-last-name" type="text" autocomplete="family-name" placeholder="Doe"
+                class="form-control-dark" formControlName="lastName"
+                [ngClass]="{ 'is-invalid': isSubmitted && registerForm.get('lastName')?.invalid }" />
+            </div>
+            <div class="error-msg" *ngIf="isSubmitted && registerForm.get('lastName')?.hasError('required')">Last Name
+              is required</div>
+          </div>
         </div>
 
         <!-- Email Input (Full Width) -->
