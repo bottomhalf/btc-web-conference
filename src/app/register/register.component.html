@@ -41,21 +41,24 @@
         <div class="row">
           <!-- First Name Input -->
           <div class="form-group col-md-6">
-            <label>First Name</label>
+            <label for="register-first-name">First Name</label>
             <div class="input-wrapper">
               <i class="fas fa-user input-icon"></i>
-              <input type="text" placeholder="John" class="form-control-dark" formControlName="firstName"
+              <input id="register-first-name" type="text" autocomplete="given-name" placeholder="John"
+                class="form-control-dark" formControlName="firstName"
                 [ngClass]="{ 'is-invalid': isSubmitted && registerForm.get('firstName')?.invalid }" />
             </div>
             <div class="error-msg" *ngIf="isSubmitted && registerForm.get('firstName')?.hasError('required')">First Name
               is required</div>
           </div>
+
           <!-- Last Name Input -->
           <div class="form-group col-md-6">
-            <label>Last Name</label>
+            <label for="register-last-name">Last Name</label>
             <div class="input-wrapper">
               <i class="fas fa-user input-icon"></i>
-              <input type="text" placeholder="Doe" class="form-control-dark" formControlName="lastName"
+              <input id="register-last-name" type="text" autocomplete="family-name" placeholder="Doe"
+                class="form-control-dark" formControlName="lastName"
                 [ngClass]="{ 'is-invalid': isSubmitted && registerForm.get('lastName')?.invalid }" />
             </div>
             <div class="error-msg" *ngIf="isSubmitted && registerForm.get('lastName')?.hasError('required')">Last Name
@@ -63,32 +66,32 @@
           </div>
         </div>
 
-        <div class="row">
-          <!-- Mobile Input -->
-          <div class="form-group col-md-6">
-            <label>Mobile Number</label>
-            <div class="input-wrapper">
-              <i class="fas fa-phone input-icon"></i>
-              <input type="text" placeholder="+1234567890" class="form-control-dark" formControlName="mobile"
-                [ngClass]="{ 'is-invalid': isSubmitted && registerForm.get('mobile')?.invalid }" />
-            </div>
-            <div class="error-msg" *ngIf="isSubmitted && registerForm.get('mobile')?.hasError('required')">Mobile number
-              is required</div>
+        <!-- Email Input (Full Width) -->
+        <div class="form-group">
+          <label for="register-email">Email Address</label>
+          <div class="input-wrapper">
+            <i class="fas fa-envelope input-icon"></i>
+            <input id="register-email" type="email" autocomplete="email" placeholder="john.doe@company.com"
+              class="form-control-dark" formControlName="email"
+              [ngClass]="{ 'is-invalid': isSubmitted && registerForm.get('email')?.invalid }" />
           </div>
+          <div class="error-msg" *ngIf="isSubmitted && registerForm.get('email')?.hasError('required')">Email is
+            required</div>
+          <div class="error-msg" *ngIf="isSubmitted && registerForm.get('email')?.hasError('email')">Please enter a
+            valid email</div>
+        </div>
 
-          <!-- Email Input -->
-          <div class="form-group col-md-6">
-            <label>Email Address</label>
-            <div class="input-wrapper">
-              <i class="fas fa-envelope input-icon"></i>
-              <input type="email" placeholder="john@company.com" class="form-control-dark" formControlName="email"
-                [ngClass]="{ 'is-invalid': isSubmitted && registerForm.get('email')?.invalid }" />
-            </div>
-            <div class="error-msg" *ngIf="isSubmitted && registerForm.get('email')?.hasError('required')">Email is
-              required</div>
-            <div class="error-msg" *ngIf="isSubmitted && registerForm.get('email')?.hasError('email')">Please enter a
-              valid email</div>
+        <!-- Mobile Input -->
+        <div class="form-group">
+          <label for="register-mobile">Mobile Number</label>
+          <div class="input-wrapper">
+            <i class="fas fa-phone input-icon"></i>
+            <input id="register-mobile" type="tel" autocomplete="tel" placeholder="+1 234 567 890"
+              class="form-control-dark" formControlName="mobile"
+              [ngClass]="{ 'is-invalid': isSubmitted && registerForm.get('mobile')?.invalid }" />
           </div>
+          <div class="error-msg" *ngIf="isSubmitted && registerForm.get('mobile')?.hasError('required')">Mobile number
+            is required</div>
         </div>
 
         <!-- Register Button -->
@@ -103,4 +106,13 @@
       </div>
     </div>
   </div>
+
+  <app-message-dialog
+    [open]="dialogOpen"
+    [type]="dialogType"
+    [title]="dialogTitle"
+    [message]="dialogMessage"
+    confirmText="OK"
+    (confirmed)="onDialogConfirm()"
+  ></app-message-dialog>
 </div>

@@ -93,7 +93,8 @@ export class HttpService {
         const fullUrl = url.startsWith('http') ? url : `${effectiveBaseUrl}${url.startsWith('/') ? '' : url}`;
 
         const timeoutMs = options.timeoutMs ?? this.DEFAULT_TIMEOUT;
-        const maxRetries = options.maxRetries ?? this.MAX_RETRIES;
+        const isIdempotentMethod = method === 'GET' || method === 'HEAD' || method === 'OPTIONS';
+        const maxRetries = options.maxRetries ?? (isIdempotentMethod ? this.MAX_RETRIES : 0);
 
         const httpOptions: any = {
             body,
@@ -120,7 +121,12 @@ export class HttpService {
             );
 
             const response = await firstValueFrom(request$) as unknown as ResponseModel;
-            response.isSuccess = response.httpStatusCode == 200 || response.httpStatusCode == 201;
+            if (response && typeof response === 'object') {
+                response.isSuccess =
+                    response.httpStatusCode == 200 ||
+                    response.httpStatusCode == 201 ||
+                    (response.httpStatusCode === undefined && response.isSuccess !== false);
+            }
             return response;
 
         } catch (error) {
@@ -157,40 +163,41 @@ export class HttpService {
     private handleError(error: any): ResponseModel {
         if (error instanceof HttpErrorResponse) {
             const statusCode = error.status;
-            let message = error.message || 'An error occurred';
-            let statusMessage = error.statusText || 'Error';
+            const serverMsg = error.error?.httpStatusMessage || error.error?.message || error.error?.errorMessage;
+            let message = serverMsg || error.message || 'An error occurred';
+            let statusMessage = error.error?.httpStatusMessage || error.statusText || 'Error';
 
             // Handle common error scenarios
             if (statusCode === 0) {
                 message = 'Unable to connect to server. Please check your network connection';
                 statusMessage = 'Network Error';
             } else if (statusCode === 400) {
-                message = error.error?.message || 'Bad request. Please check your input';
-                statusMessage = 'Bad Request';
+                message = serverMsg || 'Bad request. Please check your input';
+                statusMessage = error.error?.httpStatusMessage || 'Bad Request';
             } else if (statusCode === 401) {
-                message = 'Unauthorized. Please login again';
-                statusMessage = 'Unauthorized';
+                message = serverMsg || 'Unauthorized. Please login again';
+                statusMessage = error.error?.httpStatusMessage || 'Unauthorized';
             } else if (statusCode === 403) {
-                message = 'Access denied. You do not have permission';
-                statusMessage = 'Forbidden';
+                message = serverMsg || 'Access denied. You do not have permission';
+                statusMessage = error.error?.httpStatusMessage || 'Forbidden';
             } else if (statusCode === 404) {
-                message = 'Resource not found';
-                statusMessage = 'Not Found';
+                message = serverMsg || 'Resource not found';
+                statusMessage = error.error?.httpStatusMessage || 'Not Found';
             } else if (statusCode === 408) {
-                message = 'Request timeout. Please try again';
-                statusMessage = 'Request Timeout';
+                message = serverMsg || 'Request timeout. Please try again';
+                statusMessage = error.error?.httpStatusMessage || 'Request Timeout';
             } else if (statusCode === 500) {
-                message = 'Internal server error. Please try again later';
-                statusMessage = 'Internal Server Error';
+                message = serverMsg || 'Internal server error. Please try again later';
+                statusMessage = error.error?.httpStatusMessage || 'Internal Server Error';
             } else if (statusCode === 502) {
-                message = 'Bad gateway. Server is temporarily unavailable';
-                statusMessage = 'Bad Gateway';
+                message = serverMsg || 'Bad gateway. Server is temporarily unavailable';
+                statusMessage = error.error?.httpStatusMessage || 'Bad Gateway';
             } else if (statusCode === 503) {
-                message = 'Service unavailable. Please try again later';
-                statusMessage = 'Service Unavailable';
+                message = serverMsg || 'Service unavailable. Please try again later';
+                statusMessage = error.error?.httpStatusMessage || 'Service Unavailable';
             } else if (statusCode === 504) {
-                message = 'Gateway timeout. Please try again';
-                statusMessage = 'Gateway Timeout';
+                message = serverMsg || 'Gateway timeout. Please try again';
+                statusMessage = error.error?.httpStatusMessage || 'Gateway Timeout';
             }
 
             return this.buildResponse(false, statusCode, statusMessage, error.error, message);

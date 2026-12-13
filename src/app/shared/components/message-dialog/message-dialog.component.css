@@ -1,0 +1,144 @@
+.md-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.25rem;
+  background: rgba(7, 6, 29, 0.72);
+  backdrop-filter: blur(8px);
+  animation: mdFadeIn 0.18s ease-out;
+}
+
+.md-card {
+  width: 100%;
+  max-width: 420px;
+  padding: 2rem 1.75rem 1.65rem;
+  border-radius: 20px;
+  background: var(--theme-card-bg, #151432);
+  color: var(--theme-text-primary, #f1f5f9);
+  border: 1px solid rgba(129, 140, 248, 0.24);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+  text-align: center;
+  animation: mdScaleIn 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+}
+
+.md-icon-ring {
+  width: 60px;
+  height: 60px;
+  margin: 0 auto 1.1rem;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.md-icon-ring svg {
+  width: 30px;
+  height: 30px;
+}
+
+.md-success .md-icon-ring {
+  background: rgba(34, 197, 94, 0.16);
+  color: #4ade80;
+  box-shadow: 0 0 0 6px rgba(34, 197, 94, 0.08);
+}
+
+.md-error .md-icon-ring {
+  background: rgba(239, 68, 68, 0.16);
+  color: #f87171;
+  box-shadow: 0 0 0 6px rgba(239, 68, 68, 0.08);
+}
+
+.md-warning .md-icon-ring {
+  background: rgba(245, 158, 11, 0.16);
+  color: #fbbf24;
+  box-shadow: 0 0 0 6px rgba(245, 158, 11, 0.08);
+}
+
+.md-info .md-icon-ring {
+  background: rgba(129, 140, 248, 0.18);
+  color: #818cf8;
+  box-shadow: 0 0 0 6px rgba(129, 140, 248, 0.08);
+}
+
+.md-title {
+  margin: 0 0 0.5rem;
+  font-size: 1.25rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.md-message {
+  margin: 0 0 1.5rem;
+  font-size: 0.94rem;
+  line-height: 1.55;
+  color: var(--theme-text-secondary, #cbd5e1);
+  word-break: break-word;
+}
+
+.md-actions {
+  display: flex;
+  justify-content: center;
+  gap: 0.75rem;
+}
+
+.md-btn {
+  min-width: 120px;
+  padding: 0.72rem 1.5rem;
+  border-radius: 12px;
+  font-size: 0.95rem;
+  font-weight: 600;
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition: transform 0.15s ease, box-shadow 0.2s ease, opacity 0.15s ease;
+  font-family: inherit;
+}
+
+.md-btn.primary {
+  background: linear-gradient(135deg, #667eea, #764ba2);
+  color: #ffffff;
+  box-shadow: 0 6px 20px rgba(102, 126, 234, 0.35);
+}
+
+.md-error .md-btn.primary {
+  background: linear-gradient(135deg, #ef4444, #b91c1c);
+  box-shadow: 0 6px 20px rgba(239, 68, 68, 0.3);
+}
+
+.md-success .md-btn.primary {
+  background: linear-gradient(135deg, #22c55e, #15803d);
+  box-shadow: 0 6px 20px rgba(34, 197, 94, 0.3);
+}
+
+.md-btn.primary:hover {
+  transform: translateY(-1px);
+}
+
+.md-btn.secondary {
+  background: var(--theme-bg-tertiary, rgba(255, 255, 255, 0.08));
+  color: var(--theme-text-primary, #e2e8f0);
+  border-color: var(--theme-border, rgba(255, 255, 255, 0.15));
+}
+
+@keyframes mdFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes mdScaleIn {
+  from {
+    opacity: 0;
+    transform: scale(0.94) translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
