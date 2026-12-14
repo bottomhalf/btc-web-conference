@@ -65,7 +65,7 @@ export class AuthInitService {
         const responseData = body.responseBody || body.ResponseBody || body;
 
         if (responseData) {
-          this.jwtService.setLoginDetail(responseData);
+          this.jwtService.setLoginDetail(responseData, body?.accessToken);
           return true;
         }
       }

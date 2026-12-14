@@ -69,7 +69,7 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
                         switchMap((body: any) => {
                             // Safely extract the response body regardless of casing
                             const responseData = body.responseBody || body.ResponseBody;
-                            jwtService.setLoginDetail(responseData);
+                            jwtService.setLoginDetail(responseData, body?.accessToken);
 
                             const newToken = jwtService.getJwtToken();
                             refreshTokenSubject.next(newToken);

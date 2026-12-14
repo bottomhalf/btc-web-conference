@@ -1,5 +1,5 @@
 import { Injectable, inject, signal, computed } from '@angular/core';
-import { ManagedUser, UserStats, UserFilterOptions, UserRole, UserStatus, UserDepartment, UserPermissions, RegisterUserRequest, RegisteredUserResponse, UpdateUserRequest } from './user-management.model';
+import { ManagedUser, UserStats, UserFilterOptions, UserRole, UserStatus, UserDepartment, EmploymentType, UserPermissions, RegisterUserRequest, RegisteredUserResponse, UpdateUserRequest } from './user-management.model';
 import { PagedResponse } from '../models/model';
 import { LocalService } from '../providers/storage/local.service';
 import { HttpService } from '../providers/services/http.service';
@@ -137,284 +137,11 @@ export class ManageService {
       moderatorsCount,
       invitedCount,
       suspendedCount,
-      growthRatePercent: 14.8
+      growthRatePercent: 0
     };
   });
 
-  constructor() {
-    this.initializeDirectory();
-  }
-
-  /**
-   * Initializes initial dataset combining current logged in user & directory seed
-   */
-  private initializeDirectory(): void {
-    const currentUser = this.localService.getUser();
-
-    const baseSeed: ManagedUser[] = [
-      {
-        id: 'usr-001',
-        userId: 'BOT0035',
-        username: 'alex.morgan',
-        firstName: 'Alex',
-        lastName: 'Morgan',
-        email: 'alex.morgan@confeet.com',
-        phone: '+1 (555) 234-8901',
-        role: 'Admin',
-        status: 'online',
-        department: 'Engineering',
-        designation: 'Lead Platform Architect',
-        isEmailVerified: true,
-        isTwoFactorEnabled: true,
-        joinedAt: '2024-01-15T09:00:00Z',
-        lastLoginAt: new Date(Date.now() - 5 * 60000).toISOString(),
-        totalMeetingsHosted: 142,
-        totalMeetingsAttended: 388,
-        permissions: this.getDefaultPermissionsForRole('Admin'),
-        sessions: [
-          { sessionId: 'sess-101', device: 'Desktop (Chrome 124)', platform: 'Windows 11', ipAddress: '192.168.1.45', location: 'San Francisco, US', lastActive: 'Active now', isCurrent: true },
-          { sessionId: 'sess-102', device: 'iPhone 15 Pro', platform: 'iOS 17.4', ipAddress: '10.0.0.12', location: 'San Francisco, US', lastActive: '25m ago' }
-        ],
-        recentActivities: [
-          { id: 'act-1', action: 'Created Meeting', description: 'Hosted "Sprint Architecture Review"', timestamp: '1 hour ago', category: 'meeting' },
-          { id: 'act-2', action: 'Security Update', description: 'Updated 2FA security key', timestamp: 'Yesterday', category: 'security' }
-        ],
-        notes: 'Platform lead administrator with global infrastructure permissions.'
-      },
-      {
-        id: 'usr-002',
-        userId: 'BOT0042',
-        username: 'sarah.connor',
-        firstName: 'Sarah',
-        lastName: 'Connor',
-        email: 'sarah.connor@confeet.com',
-        phone: '+1 (555) 892-4411',
-        role: 'Admin',
-        status: 'online',
-        department: 'Engineering',
-        designation: 'VP of Infrastructure',
-        isEmailVerified: true,
-        isTwoFactorEnabled: true,
-        joinedAt: '2023-11-10T10:30:00Z',
-        lastLoginAt: new Date(Date.now() - 15 * 60000).toISOString(),
-        totalMeetingsHosted: 215,
-        totalMeetingsAttended: 512,
-        permissions: this.getDefaultPermissionsForRole('Admin'),
-        sessions: [
-          { sessionId: 'sess-201', device: 'MacBook Pro 16"', platform: 'macOS Sonoma', ipAddress: '172.16.0.4', location: 'Austin, US', lastActive: 'Active now', isCurrent: false }
-        ],
-        recentActivities: [
-          { id: 'act-3', action: 'User Permissions Changed', description: 'Promoted David Miller to Moderator', timestamp: '3 hours ago', category: 'admin' }
-        ]
-      },
-      {
-        id: 'usr-003',
-        userId: 'BOT0078',
-        username: 'david.miller',
-        firstName: 'David',
-        lastName: 'Miller',
-        email: 'david.m@confeet.com',
-        phone: '+1 (555) 431-7722',
-        role: 'Moderator',
-        status: 'busy',
-        department: 'Product',
-        designation: 'Principal Product Manager',
-        isEmailVerified: true,
-        isTwoFactorEnabled: true,
-        joinedAt: '2024-02-01T08:15:00Z',
-        lastLoginAt: new Date(Date.now() - 45 * 60000).toISOString(),
-        totalMeetingsHosted: 94,
-        totalMeetingsAttended: 240,
-        permissions: this.getDefaultPermissionsForRole('Moderator'),
-        sessions: [
-          { sessionId: 'sess-301', device: 'ThinkPad X1 Carbon', platform: 'Linux Ubuntu', ipAddress: '192.168.2.88', location: 'Seattle, US', lastActive: '45m ago' }
-        ],
-        recentActivities: [
-          { id: 'act-4', action: 'Recorded Meeting', description: 'Completed recording for "Q3 Roadmap Briefing"', timestamp: '2 hours ago', category: 'meeting' }
-        ]
-      },
-      {
-        id: 'usr-004',
-        userId: 'BOT0091',
-        username: 'elena.rostova',
-        firstName: 'Elena',
-        lastName: 'Rostova',
-        email: 'elena.r@confeet.com',
-        phone: '+1 (555) 612-9900',
-        role: 'Host',
-        status: 'online',
-        department: 'Design',
-        designation: 'Lead UX/UI Designer',
-        isEmailVerified: true,
-        isTwoFactorEnabled: false,
-        joinedAt: '2024-03-12T14:00:00Z',
-        lastLoginAt: new Date(Date.now() - 8 * 60000).toISOString(),
-        totalMeetingsHosted: 68,
-        totalMeetingsAttended: 195,
-        permissions: this.getDefaultPermissionsForRole('Host'),
-        sessions: [
-          { sessionId: 'sess-401', device: 'iMac 24"', platform: 'macOS Ventura', ipAddress: '10.0.1.20', location: 'New York, US', lastActive: 'Active now' }
-        ]
-      },
-      {
-        id: 'usr-005',
-        userId: 'BOT0104',
-        username: 'marcus.vance',
-        firstName: 'Marcus',
-        lastName: 'Vance',
-        email: 'marcus.v@confeet.com',
-        phone: '+1 (555) 723-5511',
-        role: 'Host',
-        status: 'away',
-        department: 'Sales',
-        designation: 'Enterprise Sales Director',
-        isEmailVerified: true,
-        isTwoFactorEnabled: true,
-        joinedAt: '2024-03-20T11:00:00Z',
-        lastLoginAt: new Date(Date.now() - 90 * 60000).toISOString(),
-        totalMeetingsHosted: 180,
-        totalMeetingsAttended: 220,
-        permissions: this.getDefaultPermissionsForRole('Host')
-      },
-      {
-        id: 'usr-006',
-        userId: 'BOT0118',
-        username: 'aisha.patel',
-        firstName: 'Aisha',
-        lastName: 'Patel',
-        email: 'aisha.patel@confeet.com',
-        phone: '+1 (555) 349-2180',
-        role: 'Member',
-        status: 'online',
-        department: 'Engineering',
-        designation: 'Senior WebRTC Engineer',
-        isEmailVerified: true,
-        isTwoFactorEnabled: true,
-        joinedAt: '2024-04-05T09:30:00Z',
-        lastLoginAt: new Date(Date.now() - 2 * 60000).toISOString(),
-        totalMeetingsHosted: 42,
-        totalMeetingsAttended: 160,
-        permissions: this.getDefaultPermissionsForRole('Member')
-      },
-      {
-        id: 'usr-007',
-        userId: 'BOT0132',
-        username: 'james.wilson',
-        firstName: 'James',
-        lastName: 'Wilson',
-        email: 'j.wilson@confeet.com',
-        phone: '+1 (555) 881-0023',
-        role: 'Member',
-        status: 'offline',
-        department: 'Marketing',
-        designation: 'Growth Marketing Manager',
-        isEmailVerified: true,
-        isTwoFactorEnabled: false,
-        joinedAt: '2024-04-18T16:20:00Z',
-        lastLoginAt: '2026-09-03T18:30:00Z',
-        totalMeetingsHosted: 15,
-        totalMeetingsAttended: 88,
-        permissions: this.getDefaultPermissionsForRole('Member')
-      },
-      {
-        id: 'usr-008',
-        userId: 'BOT0145',
-        username: 'chloe.dupont',
-        firstName: 'Chloe',
-        lastName: 'Dupont',
-        email: 'chloe.d@confeet.com',
-        phone: '+33 1 42 68 55 00',
-        role: 'Member',
-        status: 'offline',
-        department: 'HR',
-        designation: 'People & Culture Lead',
-        isEmailVerified: true,
-        isTwoFactorEnabled: true,
-        joinedAt: '2024-05-02T13:45:00Z',
-        lastLoginAt: '2026-09-04T12:00:00Z',
-        totalMeetingsHosted: 55,
-        totalMeetingsAttended: 120,
-        permissions: this.getDefaultPermissionsForRole('Member')
-      },
-      {
-        id: 'usr-009',
-        userId: 'BOT0160',
-        username: 'liam.chen',
-        firstName: 'Liam',
-        lastName: 'Chen',
-        email: 'liam.chen@confeet.com',
-        role: 'Guest',
-        status: 'invited',
-        department: 'Operations',
-        designation: 'Solutions Consultant',
-        isEmailVerified: false,
-        isTwoFactorEnabled: false,
-        joinedAt: '2026-09-01T10:00:00Z',
-        lastLoginAt: 'Never',
-        totalMeetingsHosted: 0,
-        totalMeetingsAttended: 0,
-        permissions: this.getDefaultPermissionsForRole('Guest')
-      },
-      {
-        id: 'usr-010',
-        userId: 'BOT0175',
-        username: 'robert.fox',
-        firstName: 'Robert',
-        lastName: 'Fox',
-        email: 'robert.fox@external-audit.com',
-        role: 'Guest',
-        status: 'suspended',
-        department: 'Executive',
-        designation: 'External Compliance Auditor',
-        isEmailVerified: true,
-        isTwoFactorEnabled: true,
-        joinedAt: '2024-01-20T11:15:00Z',
-        lastLoginAt: '2026-08-15T14:22:00Z',
-        totalMeetingsHosted: 5,
-        totalMeetingsAttended: 30,
-        permissions: this.getDefaultPermissionsForRole('Guest'),
-        notes: 'Access temporarily suspended pending contract renewal.'
-      }
-    ];
-
-    // If current logged-in user exists, prepend or update them
-    if (currentUser && currentUser.userId) {
-      const existingIdx = baseSeed.findIndex(u => u.userId === currentUser.userId || u.email === currentUser.email);
-      const currentManagedUser: ManagedUser = {
-        id: 'usr-current',
-        userId: currentUser.userId,
-        username: currentUser.firstName ? currentUser.firstName.toLowerCase() : 'admin.user',
-        firstName: currentUser.firstName || 'Current',
-        lastName: currentUser.lastName || 'User',
-        email: currentUser.email || `${currentUser.userId.toLowerCase()}@confeet.com`,
-        role: 'Admin',
-        status: currentUser.status || 'online',
-        department: 'Executive',
-        designation: 'Conference Administrator',
-        isEmailVerified: true,
-        isTwoFactorEnabled: true,
-        joinedAt: '2024-01-01T00:00:00Z',
-        lastLoginAt: new Date().toISOString(),
-        totalMeetingsHosted: 320,
-        totalMeetingsAttended: 750,
-        permissions: this.getDefaultPermissionsForRole('Admin'),
-        sessions: [
-          { sessionId: 'sess-curr', device: 'Current Browser Session', platform: 'WebRTC Desktop Client', lastActive: 'Active now', isCurrent: true }
-        ],
-        recentActivities: [
-          { id: 'act-curr-1', action: 'User Directory Access', description: 'Accessed User Management console', timestamp: 'Just now', category: 'admin' }
-        ]
-      };
-
-      if (existingIdx !== -1) {
-        baseSeed[existingIdx] = { ...baseSeed[existingIdx], ...currentManagedUser };
-      } else {
-        baseSeed.unshift(currentManagedUser);
-      }
-    }
-
-    this._users.set(baseSeed);
-  }
+  constructor() {}
 
   /**
    * Helper to generate standard permissions by role
@@ -525,14 +252,14 @@ export class ManageService {
   }
 
   /**
-   * Fetch users from backend API: api/users/get-users?pageNumber=X&pageSize=Y
+   * Fetch users from backend API: api/user/get-users?pageNumber=X&pageSize=Y
    */
   async loadUsers(pageNumber: number = this._currentPage(), pageSize: number = this._pageSize()): Promise<void> {
     this._isLoading.set(true);
     this._error.set(null);
 
     try {
-      const url = `users/get-users?pageNumber=${pageNumber}&pageSize=${pageSize}`;
+      const url = `user/get-users?pageNumber=${pageNumber}&pageSize=${pageSize}`;
       const res: any = await this.httpService.get(url);
 
       let pagedData: PagedResponse<RegisteredUserResponse> | null = null;
@@ -555,41 +282,67 @@ export class ManageService {
         }
       }
 
-      if (pagedData && pagedData.data && Array.isArray(pagedData.data) && pagedData.data.length > 0) {
+      if (pagedData && Array.isArray(pagedData.data)) {
+        const loginDetail = this.localService.getLoginDetail();
         const currentUser = this.localService.getUser();
         const mappedUsers: ManagedUser[] = pagedData.data.map((u: RegisteredUserResponse, index: number) => {
-          const isCurrUser = currentUser && (currentUser.userId === u.id || currentUser.email === u.email);
-          const role: UserRole = isCurrUser ? 'Admin' : 'Member';
-          const statusLower = (u.status || 'active').toLowerCase();
-          const userStatus: UserStatus = (statusLower === 'online' || statusLower === 'away' || statusLower === 'busy' || statusLower === 'offline' || statusLower === 'suspended' || statusLower === 'invited')
-            ? statusLower as UserStatus
-            : 'active';
+          const idStr = String(u.userId ?? u.id ?? `usr-${index}`);
+          const isCurrUser =
+            (loginDetail && (loginDetail.userId === idStr || (loginDetail.email && loginDetail.email === u.email))) ||
+            (currentUser && (currentUser.userId === idStr || currentUser.email === u.email));
+          if (
+            isCurrUser &&
+            u.organizationId !== undefined &&
+            u.organizationId !== null &&
+            Number(u.organizationId) > 0 &&
+            !(Number(loginDetail?.organizationId) > 0)
+          ) {
+            const hydratedOrgId = Number(u.organizationId);
+            const updatedLogin = { ...(loginDetail || currentUser || {}), organizationId: hydratedOrgId };
+            this.localService.setLoginDetail(updatedLogin);
+            if (currentUser) {
+              this.localService.setUser({ ...currentUser, organizationId: hydratedOrgId });
+            }
+          }
+          const resolvedSessionOrgId =
+            loginDetail?.organizationId !== undefined && loginDetail?.organizationId !== null && Number(loginDetail.organizationId) > 0
+              ? Number(loginDetail.organizationId)
+              : (u.organizationId !== undefined && u.organizationId !== null && Number(u.organizationId) > 0
+                  ? Number(u.organizationId)
+                  : undefined);
+          const isOrgAdmin = u.isOrganizationAdmin ?? (isCurrUser ? Boolean(loginDetail?.isOrganizationAdmin) : false);
+          const role: UserRole = isOrgAdmin || isCurrUser ? 'Admin' : this.mapRoleIdToRole(u.roleId);
+          const sessionFallback: Partial<ManagedUser> = {
+            organizationId: isCurrUser ? resolvedSessionOrgId : undefined,
+            firstName: (isCurrUser ? loginDetail?.firstName : undefined) || 'User',
+            lastName: (isCurrUser ? loginDetail?.lastName : undefined) || '',
+            email: (isCurrUser ? loginDetail?.email : undefined) || '',
+            phone: (isCurrUser ? loginDetail?.mobile : undefined) || '',
+            departmentId: isCurrUser ? (loginDetail?.departmentId ?? undefined) : undefined,
+            designation: isCurrUser ? (loginDetail?.designation || 'Conference Administrator') : 'Team Member',
+            reportingManagerId: isCurrUser ? (loginDetail?.reportingManagerId ?? undefined) : undefined,
+            joiningDate: isCurrUser ? (loginDetail?.joiningDate || '') : '',
+            employmentType: this.normalizeEmploymentType(isCurrUser ? loginDetail?.employmentType : undefined),
+            gender: this.normalizeGender(isCurrUser ? loginDetail?.gender : undefined),
+            code: (isCurrUser ? loginDetail?.code : undefined) || 'BOT',
+            isActive: isCurrUser ? (loginDetail?.isActive ?? true) : true,
+            isOrganizationAdmin: isOrgAdmin,
+          };
+
+          const normalized = this.extractManagedFieldsFromServer(u, sessionFallback, role);
 
           return {
-            id: u.id || 'usr-' + index,
-            userId: u.id || 'BOT' + Math.floor(1000 + Math.random() * 9000),
-            username: u.username || (u.firstName ? `${u.firstName.toLowerCase()}.${(u.lastName || 'user').toLowerCase()}` : `user_${index}`),
-            firstName: u.firstName || 'User',
-            lastName: u.lastName || '',
-            email: u.email || '',
-            phone: '',
-            avatar: u.avatarUrl || '',
-            role: role,
-            status: userStatus,
-            department: 'Engineering',
-            designation: isCurrUser ? 'Conference Administrator' : 'Team Member',
-            isEmailVerified: true,
-            isTwoFactorEnabled: false,
-            joinedAt: u.createdAt ? new Date(u.createdAt).toISOString() : new Date().toISOString(),
-            lastLoginAt: u.updatedAt ? new Date(u.updatedAt).toISOString() : 'Never',
-            totalMeetingsHosted: 0,
-            totalMeetingsAttended: 0,
-            permissions: this.getDefaultPermissionsForRole(role),
+            ...normalized,
+            id: String(u.id ?? u.userId ?? `usr-${index}`),
+            userId: idStr,
+            username: u.username || (normalized.firstName ? `${normalized.firstName.toLowerCase()}.${(normalized.lastName || 'user').toLowerCase()}` : `user_${index}`),
+            joinedAt: (u.createdOn || u.createdAt) ? new Date((u.createdOn || u.createdAt)!).toISOString() : new Date().toISOString(),
+            lastLoginAt: (u.updatedOn || u.updatedAt) ? new Date((u.updatedOn || u.updatedAt)!).toISOString() : 'Never',
             sessions: isCurrUser ? [
               { sessionId: 'sess-curr', device: 'Current Browser Session', platform: 'WebRTC Desktop Client', lastActive: 'Active now', isCurrent: true }
             ] : [],
             recentActivities: [
-              { id: 'act-' + (u.id || index), action: 'Directory Sync', description: 'Loaded from directory database', timestamp: 'Just now', category: 'profile' }
+              { id: 'act-' + idStr, action: 'Directory Sync', description: 'Loaded from directory database', timestamp: 'Just now', category: 'profile' }
             ]
           };
         });
@@ -598,9 +351,14 @@ export class ManageService {
         this._totalRecords.set(pagedData.totalRecords ?? mappedUsers.length);
         this._currentPage.set(pagedData.currentPage ?? pageNumber);
         this._pageSize.set(pagedData.pageSize ?? pageSize);
+      } else {
+        this._users.set([]);
+        this._totalRecords.set(0);
       }
     } catch (err: any) {
-      console.warn('Backend API users/get-users returned an error or is offline:', err);
+      this._users.set([]);
+      this._totalRecords.set(0);
+      console.warn('Backend API user/get-users returned an error or is offline:', err);
     } finally {
       this._isLoading.set(false);
     }
@@ -659,68 +417,233 @@ export class ManageService {
     return pageUsers.every(u => this._selectedUserIds().has(u.id));
   }
 
+  private toDateInputValue(value?: string | Date | null): string {
+    if (!value) return '';
+    if (value instanceof Date) {
+      return isNaN(value.getTime()) ? '' : value.toISOString().slice(0, 10);
+    }
+    const raw = String(value).trim();
+    if (!raw) return '';
+    if (/^\d{4}-\d{2}-\d{2}/.test(raw)) {
+      return raw.slice(0, 10);
+    }
+    const parsed = new Date(raw);
+    return isNaN(parsed.getTime()) ? '' : parsed.toISOString().slice(0, 10);
+  }
+
+  private normalizeStatus(status?: string | null, isActive?: boolean, fallback: UserStatus = 'active'): UserStatus {
+    const statusLower = String(status || '').trim().toLowerCase();
+    if (
+      statusLower === 'online' ||
+      statusLower === 'active' ||
+      statusLower === 'away' ||
+      statusLower === 'busy' ||
+      statusLower === 'offline' ||
+      statusLower === 'suspended' ||
+      statusLower === 'invited' ||
+      statusLower === 'inactive' ||
+      statusLower === 'left'
+    ) {
+      return statusLower as UserStatus;
+    }
+    if (isActive === false) return 'inactive';
+    return fallback;
+  }
+
+  private normalizeGender(gender?: string | null): 'm' | 'f' | 'o' | undefined {
+    const clean = String(gender || '').trim().toLowerCase();
+    if (clean === 'm' || clean === 'male') return 'm';
+    if (clean === 'f' || clean === 'female') return 'f';
+    if (clean === 'o' || clean === 'other') return 'o';
+    return undefined;
+  }
+
+  private normalizeEmploymentType(empType?: string | null): EmploymentType | undefined {
+    const clean = String(empType || '').trim().toUpperCase();
+    if (clean === 'FULL_TIME' || clean === 'PART_TIME' || clean === 'CONTRACT' || clean === 'INTERN') {
+      return clean as EmploymentType;
+    }
+    return undefined;
+  }
+
+  private extractManagedFieldsFromServer(
+    u: RegisteredUserResponse | null | undefined,
+    fallback: Partial<ManagedUser>,
+    role: UserRole
+  ): Omit<ManagedUser, 'id' | 'userId' | 'username' | 'joinedAt' | 'lastLoginAt' | 'sessions' | 'recentActivities'> {
+    const isActiveVal = u?.isActive ?? fallback.isActive ?? true;
+    const isOrgAdminVal = u?.isOrganizationAdmin ?? fallback.isOrganizationAdmin ?? (role === 'Admin');
+    const resolvedEmpCode = (u?.employeeCode || u?.empCode || fallback.employeeCode || '').trim();
+    const resolvedDept = (u?.department || u?.departmentName || fallback.department || 'Engineering') as UserDepartment;
+
+    return {
+      organizationId: u?.organizationId ?? fallback.organizationId,
+      employeeCode: resolvedEmpCode,
+      firstName: u?.firstName || fallback.firstName || 'User',
+      lastName: u?.lastName ?? fallback.lastName ?? '',
+      fatherName: u?.fatherName ?? fallback.fatherName ?? '',
+      motherName: u?.motherName ?? fallback.motherName ?? '',
+      email: u?.email || fallback.email || '',
+      phone: u?.mobile || fallback.phone || '',
+      alternateNumber: u?.alternateNumber ?? fallback.alternateNumber ?? '',
+      avatar: u?.imageURL || u?.avatarUrl || fallback.avatar || '',
+      role,
+      roleId: u?.roleId ?? fallback.roleId ?? this.mapRoleToRoleId(role),
+      status: this.normalizeStatus(u?.status, isActiveVal, (fallback.status as UserStatus) || 'active'),
+      isOrganizationAdmin: isOrgAdminVal,
+      department: resolvedDept,
+      departmentId: u?.departmentId ?? fallback.departmentId,
+      designation: u?.designation || fallback.designation || 'Team Member',
+      reportingManagerId: u?.reportingManagerId ?? fallback.reportingManagerId,
+      joiningDate: this.toDateInputValue(u?.joiningDate ?? fallback.joiningDate),
+      employmentType: this.normalizeEmploymentType(u?.employmentType ?? fallback.employmentType),
+      dateOfBirth: this.toDateInputValue(u?.dateOfBirth ?? fallback.dateOfBirth),
+      gender: this.normalizeGender(u?.gender ?? fallback.gender),
+      maritalStatus: u?.maritalStatus ?? fallback.maritalStatus ?? false,
+      nationality: u?.nationality ?? fallback.nationality ?? '',
+      address: u?.address ?? fallback.address ?? '',
+      city: u?.city ?? fallback.city ?? '',
+      state: u?.state ?? fallback.state ?? '',
+      country: u?.country ?? fallback.country ?? '',
+      pinCode: u?.pinCode ?? fallback.pinCode ?? null,
+      code: u?.code || fallback.code || 'BOT',
+      isActive: isActiveVal,
+      isAccountConfig: u?.isAccountConfig ?? fallback.isAccountConfig ?? true,
+      isEmailVerified: true,
+      isTwoFactorEnabled: Boolean(u?.mfaEnabled ?? u?.isTwoFactorEnabled ?? fallback.isTwoFactorEnabled ?? false),
+      totalMeetingsHosted: u?.totalMeetingsHosted ?? fallback.totalMeetingsHosted ?? 0,
+      totalMeetingsAttended: u?.totalMeetingsAttended ?? fallback.totalMeetingsAttended ?? 0,
+      permissions: {
+        ...this.getDefaultPermissionsForRole(role),
+        ...(fallback.permissions || {}),
+        ...(u?.permissions || {})
+      },
+      notes: u?.notes ?? fallback.notes ?? ''
+    };
+  }
+
+  mapRoleIdToRole(roleId?: number): UserRole {
+    switch (roleId) {
+      case 1: return 'Admin';
+      case 2: return 'Moderator';
+      case 3: return 'Host';
+      case 5: return 'Guest';
+      case 4:
+      default:
+        return 'Member';
+    }
+  }
+
+  mapRoleToRoleId(role?: UserRole): number {
+    switch (role) {
+      case 'Admin': return 1;
+      case 'Moderator': return 2;
+      case 'Host': return 3;
+      case 'Guest': return 5;
+      case 'Member':
+      default:
+        return 4;
+    }
+  }
+
   // CRUD Operations
   /**
-   * Register a user via backend API: api/users/register
+   * Register or update a user under an organization via backend API: POST api/user/register
    */
-  async registerUserApi(payload: RegisterUserRequest, formMeta: Partial<ManagedUser>): Promise<{ success: boolean; message: string; user: ManagedUser }> {
+  async registerUserApi(payload: RegisterUserRequest, formMeta: Partial<ManagedUser>): Promise<{ success: boolean; message: string; user?: ManagedUser }> {
     this._isLoading.set(true);
     this._error.set(null);
 
     try {
-      // Calls endpoint: api/users/register (HttpService prepends appServerBaseUrl http://localhost:7801/api/)
-      const res: any = await this.httpService.post('users/register', payload);
+      // Calls endpoint: api/user/register (HttpService prepends appServerBaseUrl http://localhost:7801/api/)
+      const res: any = await this.httpService.post('user/register', payload, { maxRetries: 0 });
 
       let responseUser: RegisteredUserResponse | null = null;
       let isSuccess = false;
       let message = 'User registered successfully';
 
       if (res) {
-        if (res.responseBody) {
+        if (res.responseBody && typeof res.responseBody === 'object' && !res.responseBody.httpStatusMessage) {
           responseUser = res.responseBody as RegisteredUserResponse;
-          isSuccess = res.isSuccess ?? (res.httpStatusCode === 200 || res.httpStatusCode === 201);
-          message = res.message || message;
-        } else if (res.id || res.username || res.email) {
+        } else if (res.id || res.userId || res.username || res.email) {
           responseUser = res as RegisteredUserResponse;
-          isSuccess = true;
-        } else if (res.isSuccess) {
-          isSuccess = true;
-          message = res.message || message;
-        } else if (res.httpStatusCode === 200 || res.httpStatusCode === 201) {
-          isSuccess = true;
         }
+
+        isSuccess =
+          res.isSuccess === true ||
+          res.httpStatusCode === 200 ||
+          res.httpStatusCode === 201;
+
+        if (!isSuccess) {
+          const errMsg =
+            res.responseBody?.httpStatusMessage ||
+            res.httpStatusMessage ||
+            res.message ||
+            res.errorMessage ||
+            'Failed to register user';
+          this._error.set(errMsg);
+          return { success: false, message: errMsg };
+        }
+        message = res.httpStatusMessage || res.message || message;
+      } else {
+        return { success: false, message: 'Empty response from server' };
       }
 
-      const role = (formMeta.role || 'Member') as UserRole;
-      const serverId = responseUser?.id || 'usr-' + Date.now().toString(36);
-      const serverUserId = responseUser?.id || formMeta.userId || 'BOT' + Math.floor(1000 + Math.random() * 9000);
+      const role = (responseUser?.isOrganizationAdmin ? 'Admin' : undefined) ||
+        (responseUser?.roleId !== undefined ? this.mapRoleIdToRole(responseUser.roleId) : undefined) ||
+        (formMeta.role || 'Member') as UserRole;
+      const serverId = String(responseUser?.id ?? responseUser?.userId ?? ('usr-' + Date.now().toString(36)));
+      const serverUserId = String(responseUser?.userId ?? responseUser?.id ?? formMeta.userId ?? serverId);
+
+      const fallbackMeta: Partial<ManagedUser> = {
+        ...formMeta,
+        organizationId: payload.organizationId,
+        employeeCode: payload.employeeCode,
+        firstName: payload.firstName,
+        lastName: payload.lastName,
+        fatherName: payload.fatherName,
+        motherName: payload.motherName,
+        email: payload.email,
+        phone: payload.mobile,
+        alternateNumber: payload.alternateNumber,
+        avatar: payload.imageURL || payload.avatarUrl,
+        roleId: payload.roleId,
+        status: formMeta.status,
+        isOrganizationAdmin: payload.isOrganizationAdmin,
+        departmentId: payload.departmentId,
+        designation: payload.designation || formMeta.designation,
+        reportingManagerId: payload.reportingManagerId ?? undefined,
+        joiningDate: payload.joiningDate,
+        employmentType: payload.employmentType as EmploymentType | undefined,
+        dateOfBirth: payload.dateOfBirth,
+        gender: payload.gender as 'm' | 'f' | 'o' | undefined,
+        maritalStatus: payload.maritalStatus,
+        nationality: payload.nationality,
+        address: payload.address,
+        city: payload.city,
+        state: payload.state,
+        country: payload.country,
+        pinCode: payload.pinCode ?? null,
+        code: payload.code,
+        isActive: payload.isActive,
+        isAccountConfig: payload.isAccountConfig,
+        isTwoFactorEnabled: payload.mfaEnabled ?? formMeta.isTwoFactorEnabled,
+      };
+
+      const normalized = this.extractManagedFieldsFromServer(responseUser, fallbackMeta, role);
 
       const createdUser: ManagedUser = {
+        ...normalized,
         id: serverId,
         userId: serverUserId,
         username: responseUser?.username || payload.username,
-        firstName: responseUser?.firstName || payload.firstName,
-        lastName: responseUser?.lastName || payload.lastName,
-        email: responseUser?.email || payload.email,
-        phone: payload.mobile,
-        avatar: responseUser?.avatarUrl || payload.avatarUrl || '',
-        role: role,
-        status: (responseUser?.status?.toLowerCase() as UserStatus) || (formMeta.status as UserStatus) || 'active',
-        department: (formMeta.department || 'Engineering') as UserDepartment,
-        designation: formMeta.designation || 'Team Member',
-        isEmailVerified: true,
-        isTwoFactorEnabled: formMeta.isTwoFactorEnabled ?? false,
-        joinedAt: responseUser?.createdAt ? new Date(responseUser.createdAt).toISOString() : new Date().toISOString(),
+        joinedAt: (responseUser?.createdOn || responseUser?.createdAt) ? new Date((responseUser?.createdOn || responseUser?.createdAt)!).toISOString() : new Date().toISOString(),
         lastLoginAt: 'Never',
-        totalMeetingsHosted: 0,
-        totalMeetingsAttended: 0,
-        permissions: formMeta.permissions || this.getDefaultPermissionsForRole(role),
-        notes: formMeta.notes || '',
         recentActivities: [
           {
             id: 'act-' + Date.now(),
             action: 'Account Registered',
-            description: 'User registered via users/register API',
+            description: 'User registered via user/register API',
             timestamp: 'Just now',
             category: 'profile'
           }
@@ -733,82 +656,115 @@ export class ManageService {
     } catch (err: any) {
       const errMsg = err?.message || err?.errorMessage || 'Registration API error';
       this._error.set(errMsg);
-      // Create local managed user as fallback
-      const fallback = this.addUser({
-        ...formMeta,
-        firstName: payload.firstName,
-        lastName: payload.lastName,
-        email: payload.email,
-        phone: payload.mobile,
-        username: payload.username,
-        avatar: payload.avatarUrl
-      });
-      return { success: false, message: errMsg, user: fallback };
+      return { success: false, message: errMsg };
     } finally {
       this._isLoading.set(false);
     }
   }
 
   /**
-   * Update a user via backend API: api/users/update
+   * Register or update an organization user via backend API: POST api/user/register
    */
   async updateUserApi(id: string, payload: UpdateUserRequest, formMeta: Partial<ManagedUser>): Promise<{ success: boolean; message: string; user?: ManagedUser }> {
     this._isLoading.set(true);
     this._error.set(null);
 
     try {
-      // Calls endpoint: api/users/update (HttpService prepends appServerBaseUrl http://localhost:7801/api/)
-      const res: any = await this.httpService.post('users/update', payload);
+      // Calls unified register/update endpoint: api/user/register
+      const res: any = await this.httpService.post('user/register', payload, { maxRetries: 0 });
 
       let responseUser: RegisteredUserResponse | null = null;
       let isSuccess = false;
       let message = 'User updated successfully';
 
       if (res) {
-        if (res.responseBody) {
+        if (res.responseBody && typeof res.responseBody === 'object' && !res.responseBody.httpStatusMessage) {
           responseUser = res.responseBody as RegisteredUserResponse;
-          isSuccess = res.isSuccess ?? (res.httpStatusCode === 200 || res.httpStatusCode === 201);
-          message = res.message || message;
-        } else if (res.id || res.username || res.email) {
+        } else if (res.id || res.userId || res.username || res.email) {
           responseUser = res as RegisteredUserResponse;
-          isSuccess = true;
-        } else if (res.isSuccess) {
-          isSuccess = true;
-          message = res.message || message;
-        } else if (res.httpStatusCode === 200 || res.httpStatusCode === 201) {
-          isSuccess = true;
         }
+
+        isSuccess =
+          res.isSuccess === true ||
+          res.httpStatusCode === 200 ||
+          res.httpStatusCode === 201;
+
+        if (!isSuccess) {
+          const errMsg =
+            res.responseBody?.httpStatusMessage ||
+            res.httpStatusMessage ||
+            res.message ||
+            res.errorMessage ||
+            'Failed to update user';
+          this._error.set(errMsg);
+          return { success: false, message: errMsg };
+        }
+        message = res.httpStatusMessage || res.message || message;
       }
 
-      const updatedRole = (formMeta.role || 'Member') as UserRole;
+      const updatedRole = (
+        responseUser?.isOrganizationAdmin
+          ? 'Admin'
+          : responseUser?.roleId !== undefined
+            ? this.mapRoleIdToRole(responseUser.roleId)
+            : formMeta.role || 'Member'
+      ) as UserRole;
       let updatedUser: ManagedUser | undefined;
 
       this._users.update(users => users.map(u => {
         if (u.id === id || u.userId === id || (payload.id && (u.id === payload.id || u.userId === payload.id))) {
           const updatedPermissions = formMeta.permissions || (formMeta.role && formMeta.role !== u.role ? this.getDefaultPermissionsForRole(updatedRole) : u.permissions);
-          const statusLower = (responseUser?.status || payload.status || u.status || 'active').toLowerCase();
-          const userStatus: UserStatus = (statusLower === 'online' || statusLower === 'away' || statusLower === 'busy' || statusLower === 'offline' || statusLower === 'suspended' || statusLower === 'invited')
-            ? statusLower as UserStatus
-            : 'active';
+          const fallbackMeta: Partial<ManagedUser> = {
+            ...u,
+            ...formMeta,
+            organizationId: payload.organizationId ?? u.organizationId,
+            employeeCode: payload.employeeCode ?? u.employeeCode,
+            firstName: payload.firstName || u.firstName,
+            lastName: payload.lastName ?? u.lastName,
+            fatherName: payload.fatherName ?? u.fatherName,
+            motherName: payload.motherName ?? u.motherName,
+            email: payload.email || u.email,
+            phone: payload.mobile || u.phone,
+            alternateNumber: payload.alternateNumber ?? u.alternateNumber,
+            avatar: payload.imageURL || payload.avatarUrl || u.avatar,
+            roleId: payload.roleId ?? u.roleId,
+            status: this.normalizeStatus(payload.status, payload.isActive, u.status),
+            isOrganizationAdmin: payload.isOrganizationAdmin ?? u.isOrganizationAdmin,
+            departmentId: payload.departmentId ?? u.departmentId,
+            designation: payload.designation ?? u.designation,
+            reportingManagerId: payload.reportingManagerId ?? u.reportingManagerId,
+            joiningDate: payload.joiningDate ?? u.joiningDate,
+            employmentType: (payload.employmentType as EmploymentType | undefined) ?? u.employmentType,
+            dateOfBirth: payload.dateOfBirth ?? u.dateOfBirth,
+            gender: (payload.gender as 'm' | 'f' | 'o' | undefined) ?? u.gender,
+            maritalStatus: payload.maritalStatus ?? u.maritalStatus,
+            nationality: payload.nationality ?? u.nationality,
+            address: payload.address ?? u.address,
+            city: payload.city ?? u.city,
+            state: payload.state ?? u.state,
+            country: payload.country ?? u.country,
+            pinCode: payload.pinCode ?? u.pinCode,
+            code: payload.code ?? u.code,
+            isActive: payload.isActive ?? u.isActive,
+            isAccountConfig: payload.isAccountConfig ?? u.isAccountConfig,
+            isTwoFactorEnabled: payload.mfaEnabled ?? formMeta.isTwoFactorEnabled ?? u.isTwoFactorEnabled,
+            permissions: updatedPermissions,
+          };
+
+          const normalized = this.extractManagedFieldsFromServer(responseUser, fallbackMeta, updatedRole);
 
           updatedUser = {
             ...u,
-            ...formMeta,
-            firstName: responseUser?.firstName || payload.firstName || u.firstName,
-            lastName: responseUser?.lastName || payload.lastName || u.lastName,
-            email: responseUser?.email || payload.email || u.email,
-            phone: payload.mobile || u.phone,
+            ...normalized,
             username: responseUser?.username || payload.username || u.username,
-            avatar: responseUser?.avatarUrl || payload.avatarUrl || u.avatar,
-            role: updatedRole,
-            status: userStatus,
-            permissions: updatedPermissions,
-            lastLoginAt: responseUser?.updatedAt ? new Date(responseUser.updatedAt).toISOString() : u.lastLoginAt,
+            lastLoginAt: (responseUser?.updatedOn || responseUser?.updatedAt)
+              ? new Date((responseUser?.updatedOn || responseUser?.updatedAt)!).toISOString()
+              : u.lastLoginAt,
             recentActivities: [
               {
                 id: 'act-' + Date.now(),
                 action: 'Profile Updated',
-                description: 'User details updated via users/update API',
+                description: 'User details updated via user/register API',
                 timestamp: 'Just now',
                 category: 'admin'
               },

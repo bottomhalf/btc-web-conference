@@ -44,15 +44,49 @@ export interface MeetingDetail {
   participantsDetail?: Array<Participant>;
 }
 
+export interface LoginDetail {
+  loginId?: string;
+  userId?: string;
+  code?: string;
+  email?: string;
+  password?: string;
+  isActive?: boolean | null;
+  organizationId?: number | null;
+  firstName?: string;
+  lastName?: string;
+  mobile?: string;
+  designation?: string;
+  departmentId?: number | null;
+  reportingManagerId?: number | null;
+  joiningDate?: string | null;
+  employmentType?: string;
+  isOrganizationAdmin?: boolean | null;
+  gender?: string;
+  token?: string;
+  isLogin?: boolean;
+}
+
 export interface SessionUser {
   isMicOn: boolean;
   isCameraOn: boolean;
+  loginId?: string;
+  code?: string;
   firstName?: string;
   lastName?: string;
   email?: string;
+  mobile?: string;
   userId?: string;
   token?: string;
   isLogin?: boolean;
+  isActive?: boolean | null;
+  organizationId?: number | null;
+  designation?: string;
+  departmentId?: number | null;
+  reportingManagerId?: number | null;
+  joiningDate?: string | null;
+  employmentType?: string;
+  isOrganizationAdmin?: boolean | null;
+  gender?: string;
   status?: 'online' | 'away' | 'busy' | 'offline';
   role?: string;
   roles?: string[];

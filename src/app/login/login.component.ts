@@ -4,6 +4,8 @@ import { FormsModule } from '@angular/forms';
 import { iNavigation } from '../providers/storage/iNavigation';
 import { HttpService } from '../providers/services/http.service';
 import { ChatPage } from '../models/constant';
+import { LoginDetail } from '../models/model';
+import { LocalService } from '../providers/storage/local.service';
 
 @Component({
   selector: 'app-login',
@@ -24,7 +26,8 @@ export class LoginComponent implements OnInit {
 
   constructor(
     private nav: iNavigation,
-    private httpService: HttpService
+    private httpService: HttpService,
+    private local: LocalService
   ) { }
 
   ngOnInit(): void {
@@ -82,6 +85,9 @@ export class LoginComponent implements OnInit {
     this.httpService.login("auth/v1/authenticateUser", user).then((res: any) => {
       this.isLoading = false;
       if (res.httpStatusCode == 200) {
+        if (res.responseBody) {
+          this.local.setLoginDetail(res.responseBody as LoginDetail);
+        }
         if (this.rememberMe) {
           localStorage.setItem('creds', JSON.stringify({ email: this.email, password: this.password }));
         } else {

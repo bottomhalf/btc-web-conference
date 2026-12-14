@@ -1,6 +1,6 @@
 import { Injectable } from '@angular/core';
-import { BTCUSer } from '../../models/constant';
-import { SessionUser } from '../../models/model';
+import { BTCUSer, LoginDetailKey } from '../../models/constant';
+import { LoginDetail, SessionUser } from '../../models/model';
 
 @Injectable({
   providedIn: 'root'
@@ -13,9 +13,84 @@ export class LocalService {
     localStorage.setItem(BTCUSer, JSON.stringify(user));
   }
 
+  private readSessionLoginDetail(): LoginDetail | null {
+    try {
+      const sessionRaw = sessionStorage.getItem(LoginDetailKey);
+      return sessionRaw ? (JSON.parse(sessionRaw) as LoginDetail) : null;
+    } catch {
+      return null;
+    }
+  }
+
+  setLoginDetail(detail: LoginDetail): void {
+    if (!detail) return;
+    const existing = this.readSessionLoginDetail();
+    const incomingOrgId =
+      detail.organizationId !== undefined && detail.organizationId !== null && Number(detail.organizationId) > 0
+        ? Number(detail.organizationId)
+        : null;
+    const existingOrgId =
+      existing?.organizationId !== undefined &&
+      existing?.organizationId !== null &&
+      Number(existing.organizationId) > 0 &&
+      (!detail.userId || !existing.userId || String(detail.userId) === String(existing.userId))
+        ? Number(existing.organizationId)
+        : null;
+
+    const sanitized: LoginDetail = {
+      ...detail,
+      organizationId: incomingOrgId ?? existingOrgId ?? null,
+      password: '',
+      token: '',
+      isLogin: detail.isLogin ?? true,
+    };
+    sessionStorage.setItem(LoginDetailKey, JSON.stringify(sanitized));
+  }
+
+  getLoginDetail(): LoginDetail | null {
+    try {
+      const sessionRaw = sessionStorage.getItem(LoginDetailKey);
+      if (sessionRaw) {
+        return JSON.parse(sessionRaw) as LoginDetail;
+      }
+
+      // If user opened a new browser tab, hydrate sessionStorage from persisted BTCUser
+      const localRaw = localStorage.getItem(BTCUSer);
+      if (localRaw) {
+        const parsed = JSON.parse(localRaw) as LoginDetail;
+        if (parsed && (parsed.userId || parsed.email)) {
+          this.setLoginDetail(parsed);
+          return parsed;
+        }
+      }
+    } catch {
+      // Ignore malformed storage JSON
+    }
+    return null;
+  }
+
   getUser(): SessionUser {
-    var userJson = localStorage.getItem(BTCUSer);
-    return JSON.parse(userJson!);
+    let localUser: Partial<SessionUser> = {};
+    try {
+      const userJson = localStorage.getItem(BTCUSer);
+      if (userJson) {
+        localUser = JSON.parse(userJson) || {};
+      }
+    } catch {
+      localUser = {};
+    }
+
+    const sessionDetail = this.getLoginDetail();
+    if (!sessionDetail && Object.keys(localUser).length === 0) {
+      return null as any;
+    }
+
+    return {
+      ...(localUser as SessionUser),
+      ...(sessionDetail || {}),
+      isMicOn: Boolean(localUser.isMicOn),
+      isCameraOn: Boolean(localUser.isCameraOn),
+    };
   }
 
   setMicStatus(isMicOn: boolean) {
@@ -35,20 +110,17 @@ export class LocalService {
   }
 
   isLoggedIn(): boolean {
-    var user = this.getUser();
-    if (user && user.isLogin == true)
+    const detail = this.getLoginDetail();
+    if (detail && detail.isLogin === true) {
       return true;
-
-    return false;
+    }
+    const user = this.getUser();
+    return Boolean(user && user.isLogin === true);
   }
 
   isValidUser(): boolean {
-    var userJson = localStorage.getItem(BTCUSer);
-    var user = JSON.parse(userJson!);
-    if (user && user.firstName)
-      return true;
-
-    return false;
+    const user = this.getUser();
+    return Boolean(user && (user.firstName || user.email || user.userId));
   }
 
   getBrowserName(): string {

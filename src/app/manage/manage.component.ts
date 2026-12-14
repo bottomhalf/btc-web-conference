@@ -2,8 +2,17 @@ import { Component, OnInit, inject, signal, computed } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ManageService } from './manage.service';
-import { ManagedUser, UserRole, UserStatus, UserDepartment, UserPermissions } from './user-management.model';
+import {
+  EmploymentType,
+  ManagedUser,
+  RegisterUserRequest,
+  UpdateUserRequest,
+  UserRole,
+  UserStatus,
+  UserDepartment,
+} from './user-management.model';
 import { ThemeService } from '../providers/storage/theme.service';
+import { LocalService } from '../providers/storage/local.service';
 
 @Component({
   selector: 'app-manage',
@@ -15,6 +24,7 @@ import { ThemeService } from '../providers/storage/theme.service';
 export class ManageComponent implements OnInit {
   public manageService = inject(ManageService);
   public themeService = inject(ThemeService);
+  private localService = inject(LocalService);
 
   // View mode
   viewMode = signal<'table' | 'grid'>('table');
@@ -35,10 +45,14 @@ export class ManageComponent implements OnInit {
   // Add / Edit Modal
   isModalOpen = signal<boolean>(false);
   modalMode = signal<'add' | 'edit'>('add');
+  activeModalTab = signal<'account' | 'employment' | 'profile' | 'permissions'>('account');
+  showModalPassword = signal<boolean>(false);
+  isSavingUser = signal<boolean>(false);
   modalUserForm: Partial<ManagedUser> & {
     mobile?: string;
     password?: string;
     avatarUrl?: string;
+    mfaEnabled?: boolean;
   } = this.getEmptyUserForm();
 
   // Delete modal
@@ -55,6 +69,12 @@ export class ManageComponent implements OnInit {
   // Roles, Departments, Statuses for dropdowns
   readonly availableRoles: UserRole[] = ['Admin', 'Moderator', 'Host', 'Member', 'Guest'];
   readonly availableDepartments: UserDepartment[] = ['Engineering', 'Product', 'Design', 'Marketing', 'Sales', 'Operations', 'HR', 'Executive'];
+  readonly availableEmploymentTypes: Array<{ label: string; value: EmploymentType }> = [
+    { label: 'Full Time', value: 'FULL_TIME' },
+    { label: 'Part Time', value: 'PART_TIME' },
+    { label: 'Contract', value: 'CONTRACT' },
+    { label: 'Intern', value: 'INTERN' }
+  ];
   readonly availableStatuses: { label: string; value: string }[] = [
     { label: 'All Statuses', value: 'All' },
     { label: 'Online', value: 'online' },
@@ -63,7 +83,9 @@ export class ManageComponent implements OnInit {
     { label: 'Busy', value: 'busy' },
     { label: 'Offline', value: 'offline' },
     { label: 'Invited / Pending', value: 'invited' },
-    { label: 'Suspended', value: 'suspended' }
+    { label: 'Inactive', value: 'inactive' },
+    { label: 'Suspended', value: 'suspended' },
+    { label: 'Left Organization', value: 'left' }
   ];
 
   // Soft avatar background colors matching modern aesthetic
@@ -139,85 +161,294 @@ export class ManageComponent implements OnInit {
   // Add & Edit Modals
   openAddUserModal(): void {
     this.modalMode.set('add');
+    this.activeModalTab.set('account');
+    this.showModalPassword.set(false);
     this.modalUserForm = this.getEmptyUserForm();
     this.isModalOpen.set(true);
   }
 
   openEditUserModal(user: ManagedUser, event?: Event): void {
     if (event) event.stopPropagation();
+    const loginDetail = this.localService.getLoginDetail();
     this.modalMode.set('edit');
-    this.modalUserForm = JSON.parse(JSON.stringify(user));
+    this.activeModalTab.set('account');
+    this.showModalPassword.set(false);
+    const cloned = JSON.parse(JSON.stringify(user)) as ManagedUser & Record<string, any>;
+
+    const resolvedRole = (
+      cloned.role ||
+      (cloned.isOrganizationAdmin ? 'Admin' : this.manageService.mapRoleIdToRole(cloned.roleId))
+    ) as UserRole;
+    const rawEmpType = String(cloned.employmentType || '').trim().toUpperCase();
+    const rawGender = String(cloned.gender || '').trim().toLowerCase();
+
+    this.modalUserForm = {
+      ...cloned,
+      mobile: cloned.phone || cloned['mobile'] || '',
+      phone: cloned.phone || cloned['mobile'] || '',
+      avatarUrl: cloned.avatar || cloned['imageURL'] || cloned['avatarUrl'] || '',
+      avatar: cloned.avatar || cloned['imageURL'] || cloned['avatarUrl'] || '',
+      employeeCode: String(cloned.employeeCode || cloned['empCode'] || '').trim(),
+      organizationId: this.getSessionOrganizationId() ?? cloned.organizationId,
+      role: resolvedRole,
+      roleId: cloned.roleId ?? this.manageService.mapRoleToRoleId(resolvedRole),
+      isOrganizationAdmin: Boolean(cloned.isOrganizationAdmin ?? (resolvedRole === 'Admin')),
+      department: cloned.department || 'Engineering',
+      designation: cloned.designation || '',
+      joiningDate: this.formatDateInput(cloned.joiningDate),
+      dateOfBirth: this.formatDateInput(cloned.dateOfBirth),
+      employmentType: (rawEmpType === 'FULL_TIME' || rawEmpType === 'PART_TIME' || rawEmpType === 'CONTRACT' || rawEmpType === 'INTERN')
+        ? rawEmpType as any
+        : undefined,
+      gender: (rawGender === 'm' || rawGender === 'male')
+        ? 'm'
+        : (rawGender === 'f' || rawGender === 'female')
+          ? 'f'
+          : (rawGender === 'o' || rawGender === 'other')
+            ? 'o'
+            : undefined,
+      maritalStatus: Boolean(cloned.maritalStatus),
+      pinCode: cloned.pinCode ?? null,
+      reportingManagerId: cloned.reportingManagerId ?? undefined,
+      mfaEnabled: Boolean(cloned.isTwoFactorEnabled ?? cloned['mfaEnabled'] ?? false),
+      isTwoFactorEnabled: Boolean(cloned.isTwoFactorEnabled ?? cloned['mfaEnabled'] ?? false),
+      isActive: cloned.isActive ?? (cloned.status !== 'suspended' && cloned.status !== 'inactive' && cloned.status !== 'left'),
+      isAccountConfig: cloned.isAccountConfig ?? true,
+      code: String(cloned.code || loginDetail?.code || 'BOT').toUpperCase(),
+      permissions: cloned.permissions || this.manageService.getDefaultPermissionsForRole(resolvedRole),
+      notes: cloned.notes || '',
+      password: ''
+    };
     this.isModalOpen.set(true);
   }
 
+  private formatDateInput(value?: string | Date | null): string {
+    if (!value) return '';
+    if (value instanceof Date) {
+      return isNaN(value.getTime()) ? '' : value.toISOString().slice(0, 10);
+    }
+    const raw = String(value).trim();
+    if (!raw) return '';
+    if (/^\d{4}-\d{2}-\d{2}/.test(raw)) {
+      return raw.slice(0, 10);
+    }
+    const parsed = new Date(raw);
+    return isNaN(parsed.getTime()) ? '' : parsed.toISOString().slice(0, 10);
+  }
+
+  setModalTab(tab: 'account' | 'employment' | 'profile' | 'permissions'): void {
+    if (this.isSavingUser()) return;
+    this.activeModalTab.set(tab);
+  }
+
   closeUserModal(): void {
+    if (this.isSavingUser()) return;
     this.isModalOpen.set(false);
   }
 
   onModalRoleChange(role: UserRole): void {
     if (this.modalUserForm) {
       this.modalUserForm.role = role;
+      this.modalUserForm.roleId = this.manageService.mapRoleToRoleId(role);
+      this.modalUserForm.isOrganizationAdmin = role === 'Admin';
       this.modalUserForm.permissions = this.manageService.getDefaultPermissionsForRole(role);
     }
   }
 
+  private getSessionOrganizationId(): number | undefined {
+    const loginDetail = this.localService.getLoginDetail();
+    const sessionUser = this.localService.getUser();
+    const candidates = [loginDetail?.organizationId, sessionUser?.organizationId];
+    for (const raw of candidates) {
+      if (raw !== undefined && raw !== null && String(raw).trim() !== '') {
+        const parsed = Number(raw);
+        if (Number.isFinite(parsed) && parsed > 0) {
+          return parsed;
+        }
+      }
+    }
+    return undefined;
+  }
+
+  private optionalTrim(value: unknown): string | undefined {
+    const clean = String(value ?? '').trim();
+    return clean.length > 0 ? clean : undefined;
+  }
+
   async saveUserModal(): Promise<void> {
-    if (!this.modalUserForm.firstName || !this.modalUserForm.email) {
-      this.showToast('Please fill in required fields (Name & Email)', 'danger');
+    if (this.isSavingUser()) return;
+
+    const firstName = (this.modalUserForm.firstName || '').trim();
+    const lastName = (this.modalUserForm.lastName || '').trim();
+    const email = (this.modalUserForm.email || '').trim().toLowerCase();
+    const mobile = (this.modalUserForm.mobile || this.modalUserForm.phone || '').trim();
+
+    if (!firstName || !email || (this.modalMode() === 'add' && !mobile)) {
+      this.activeModalTab.set('account');
+      this.showToast('Please fill in required fields (First Name, Email & Mobile Number)', 'danger');
       return;
     }
 
-    if (this.modalMode() === 'add') {
-      const generatedUsername = this.modalUserForm.username ||
-        (this.modalUserForm.firstName.toLowerCase() + '.' + (this.modalUserForm.lastName || 'user').toLowerCase());
+    const passwordVal = (this.modalUserForm.password || '').trim();
+    if (passwordVal && passwordVal.length < 6) {
+      this.activeModalTab.set('account');
+      this.showToast('Password must be at least 6 characters long', 'danger');
+      return;
+    }
 
-      const registerPayload = {
-        firstName: this.modalUserForm.firstName.trim(),
-        lastName: (this.modalUserForm.lastName || '').trim(),
-        mobile: (this.modalUserForm.phone || this.modalUserForm.mobile || '').trim(),
-        email: this.modalUserForm.email.trim(),
-        password: this.modalUserForm.password || 'TempPass@123',
-        username: generatedUsername.trim(),
-        avatarUrl: this.modalUserForm.avatarUrl || ''
-      };
+    const loginDetail = this.localService.getLoginDetail();
+    const sessionOrgId = this.getSessionOrganizationId();
+    if (!sessionOrgId) {
+      this.activeModalTab.set('account');
+      this.showToast('Organization ID is missing in the current user session. Please sign in again.', 'danger');
+      return;
+    }
+    this.modalUserForm.organizationId = sessionOrgId;
+    const role = (this.modalUserForm.role || 'Member') as UserRole;
+    const roleId = this.modalUserForm.roleId ?? this.manageService.mapRoleToRoleId(role);
+    const orgCode = (this.modalUserForm.code || loginDetail?.code || 'BOT').trim().toUpperCase().slice(0, 5);
+    const pinCodeVal =
+      this.modalUserForm.pinCode !== undefined &&
+      this.modalUserForm.pinCode !== null &&
+      String(this.modalUserForm.pinCode).trim() !== ''
+        ? Number(this.modalUserForm.pinCode)
+        : undefined;
+    const managerIdVal =
+      this.modalUserForm.reportingManagerId !== undefined &&
+      this.modalUserForm.reportingManagerId !== null &&
+      String(this.modalUserForm.reportingManagerId).trim() !== ''
+        ? Number(this.modalUserForm.reportingManagerId)
+        : undefined;
+    const avatarVal = this.optionalTrim(this.modalUserForm.avatarUrl || this.modalUserForm.avatar);
+    const isActiveFlag = this.modalUserForm.isActive ?? (this.modalUserForm.status !== 'suspended' && this.modalUserForm.status !== 'inactive');
 
-      const result = await this.manageService.registerUserApi(registerPayload, this.modalUserForm);
-      if (result.success) {
-        this.showToast(result.message || `User ${result.user.firstName} ${result.user.lastName} registered successfully`, 'success');
-      } else {
-        this.showToast(result.message || 'User added', 'info');
-      }
-    } else {
-      if (this.modalUserForm.id) {
-        const updatePayload = {
-          id: this.modalUserForm.id,
-          firstName: (this.modalUserForm.firstName || '').trim(),
-          lastName: (this.modalUserForm.lastName || '').trim(),
-          email: (this.modalUserForm.email || '').trim(),
-          mobile: (this.modalUserForm.phone || this.modalUserForm.mobile || '').trim(),
-          username: (this.modalUserForm.username || '').trim(),
-          avatarUrl: this.modalUserForm.avatarUrl || '',
+    const generatedUsername =
+      this.optionalTrim(this.modalUserForm.username) ||
+      `${firstName.toLowerCase().replace(/[^a-z0-9]/g, '')}.${(lastName || 'user').toLowerCase().replace(/[^a-z0-9]/g, '')}`;
+
+    this.isSavingUser.set(true);
+    try {
+      if (this.modalMode() === 'add') {
+        const registerPayload: RegisterUserRequest = {
+          organizationId: sessionOrgId,
+          // Employee Code is generated strictly by the backend on creation
+          firstName,
+          lastName,
+          fatherName: this.optionalTrim(this.modalUserForm.fatherName),
+          motherName: this.optionalTrim(this.modalUserForm.motherName),
+          email,
+          mobile,
+          alternateNumber: this.optionalTrim(this.modalUserForm.alternateNumber),
+          address: this.optionalTrim(this.modalUserForm.address),
+          city: this.optionalTrim(this.modalUserForm.city),
+          ...(pinCodeVal !== undefined ? { pinCode: pinCodeVal } : {}),
+          state: this.optionalTrim(this.modalUserForm.state),
+          country: this.optionalTrim(this.modalUserForm.country),
+          roleId,
+          designation: this.optionalTrim(this.modalUserForm.designation),
+          departmentId: this.modalUserForm.departmentId,
+          department: this.modalUserForm.department,
+          ...(managerIdVal !== undefined ? { reportingManagerId: managerIdVal } : {}),
+          joiningDate: this.optionalTrim(this.modalUserForm.joiningDate),
+          employmentType: this.modalUserForm.employmentType,
+          isOrganizationAdmin: Boolean(this.modalUserForm.isOrganizationAdmin),
           status: (this.modalUserForm.status || 'ACTIVE').toUpperCase(),
-          isActive: this.modalUserForm.status !== 'suspended',
-          ...(this.modalUserForm.password ? { password: this.modalUserForm.password } : {})
+          dateOfBirth: this.optionalTrim(this.modalUserForm.dateOfBirth),
+          gender: this.optionalTrim(this.modalUserForm.gender),
+          ...(this.modalUserForm.maritalStatus !== undefined ? { maritalStatus: Boolean(this.modalUserForm.maritalStatus) } : {}),
+          nationality: this.optionalTrim(this.modalUserForm.nationality),
+          isActive: isActiveFlag,
+          imageURL: avatarVal,
+          avatarUrl: avatarVal,
+          username: generatedUsername,
+          password: passwordVal || 'TempPass@123',
+          code: orgCode || 'BOT',
+          isAccountConfig: this.modalUserForm.isAccountConfig ?? true,
+          mfaEnabled: Boolean(this.modalUserForm.mfaEnabled ?? this.modalUserForm.isTwoFactorEnabled),
         };
 
-        const result = await this.manageService.updateUserApi(this.modalUserForm.id, updatePayload, this.modalUserForm);
+        const result = await this.manageService.registerUserApi(registerPayload, {
+          ...this.modalUserForm,
+          firstName,
+          lastName,
+          email,
+          phone: mobile,
+          isTwoFactorEnabled: registerPayload.mfaEnabled,
+        });
         if (result.success) {
-          this.showToast(result.message || `User ${this.modalUserForm.firstName} updated successfully`, 'success');
+          this.showToast(result.message || `User ${firstName} ${lastName} registered successfully`, 'success');
+          this.isModalOpen.set(false);
         } else {
-          this.showToast(result.message || `User ${this.modalUserForm.firstName} updated`, 'info');
+          this.showToast(result.message || 'Failed to register user', 'danger');
         }
+      } else if (this.modalUserForm.id) {
+        const rawUserId = String(this.modalUserForm.userId ?? this.modalUserForm.id ?? '').trim();
+        const numericUserId = /^\d+$/.test(rawUserId) ? Number(rawUserId) : undefined;
+        const updatePayload: UpdateUserRequest = {
+          id: this.modalUserForm.id,
+          ...(numericUserId !== undefined ? { userId: numericUserId } : {}),
+          organizationId: sessionOrgId,
+          employeeCode: this.optionalTrim(this.modalUserForm.employeeCode),
+          firstName,
+          lastName,
+          fatherName: this.optionalTrim(this.modalUserForm.fatherName),
+          motherName: this.optionalTrim(this.modalUserForm.motherName),
+          email,
+          mobile,
+          alternateNumber: this.optionalTrim(this.modalUserForm.alternateNumber),
+          username: generatedUsername,
+          avatarUrl: avatarVal,
+          imageURL: avatarVal,
+          status: (this.modalUserForm.status || 'ACTIVE').toUpperCase(),
+          code: orgCode || 'BOT',
+          roleId,
+          designation: this.optionalTrim(this.modalUserForm.designation),
+          departmentId: this.modalUserForm.departmentId,
+          department: this.modalUserForm.department,
+          reportingManagerId: managerIdVal ?? null,
+          joiningDate: this.optionalTrim(this.modalUserForm.joiningDate),
+          employmentType: this.modalUserForm.employmentType,
+          isOrganizationAdmin: Boolean(this.modalUserForm.isOrganizationAdmin),
+          dateOfBirth: this.optionalTrim(this.modalUserForm.dateOfBirth),
+          gender: this.optionalTrim(this.modalUserForm.gender),
+          maritalStatus: Boolean(this.modalUserForm.maritalStatus),
+          nationality: this.optionalTrim(this.modalUserForm.nationality),
+          address: this.optionalTrim(this.modalUserForm.address),
+          city: this.optionalTrim(this.modalUserForm.city),
+          state: this.optionalTrim(this.modalUserForm.state),
+          country: this.optionalTrim(this.modalUserForm.country),
+          pinCode: pinCodeVal ?? null,
+          isActive: isActiveFlag,
+          isAccountConfig: this.modalUserForm.isAccountConfig ?? true,
+          mfaEnabled: Boolean(this.modalUserForm.mfaEnabled ?? this.modalUserForm.isTwoFactorEnabled),
+          ...(passwordVal ? { password: passwordVal } : {}),
+        };
+
+        const result = await this.manageService.updateUserApi(this.modalUserForm.id, updatePayload, {
+          ...this.modalUserForm,
+          firstName,
+          lastName,
+          email,
+          phone: mobile,
+          isTwoFactorEnabled: updatePayload.mfaEnabled,
+        });
 
         // Refresh details drawer if open
         if (this.selectedUser()?.id === this.modalUserForm.id) {
           const updated = this.manageService.users().find(u => u.id === this.modalUserForm.id);
           if (updated) this.selectedUser.set(updated);
         }
-      }
-    }
 
-    this.closeUserModal();
+        if (result.success) {
+          this.showToast(result.message || `User ${firstName} updated successfully`, 'success');
+          this.isModalOpen.set(false);
+        } else {
+          this.showToast(result.message || 'Failed to update user', 'danger');
+        }
+      }
+    } finally {
+      this.isSavingUser.set(false);
+    }
   }
 
   // Delete User Dialog
@@ -400,22 +631,50 @@ export class ManageComponent implements OnInit {
     }, 3200);
   }
 
-  private getEmptyUserForm(): Partial<ManagedUser> & { mobile?: string; password?: string; avatarUrl?: string } {
+  private getEmptyUserForm(): Partial<ManagedUser> & { mobile?: string; password?: string; avatarUrl?: string; mfaEnabled?: boolean } {
+    const loginDetail = this.localService.getLoginDetail();
+    const orgId = this.getSessionOrganizationId();
+    const orgCode = (loginDetail?.code || 'BOT').toUpperCase();
+
     return {
+      organizationId: orgId,
+      departmentId: loginDetail?.departmentId ?? undefined,
+      employeeCode: '',
       firstName: '',
       lastName: '',
+      fatherName: '',
+      motherName: '',
       username: '',
       email: '',
       phone: '',
       mobile: '',
+      alternateNumber: '',
       password: '',
       avatarUrl: '',
       role: 'Member',
+      roleId: 4,
       status: 'active',
+      isOrganizationAdmin: false,
       department: 'Engineering',
       designation: '',
+      reportingManagerId: undefined,
+      joiningDate: '',
+      employmentType: undefined,
+      dateOfBirth: '',
+      gender: undefined,
+      maritalStatus: undefined,
+      nationality: '',
+      address: '',
+      city: '',
+      state: '',
+      country: '',
+      pinCode: null,
+      code: orgCode,
+      isActive: true,
+      isAccountConfig: true,
       isEmailVerified: true,
       isTwoFactorEnabled: false,
+      mfaEnabled: false,
       permissions: this.manageService.getDefaultPermissionsForRole('Member'),
       notes: ''
     };
