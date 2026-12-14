@@ -332,42 +332,233 @@ export class ChatService {
         return this.searchResults();
     }
 
-    updateConversationLastMessage(message: any): void {
-        const conversation = this.meetingRooms().find(x => x.id === message.conversationId);
-        if (conversation) {
-            const currentRooms = this.meetingRooms();
-            const updatedRooms = currentRooms.map(x => x.id === conversation.id ? {
-                ...x,
-                lastMessageAt: message.createdAt ? new Date(message.createdAt) : new Date(),
-                lastMessage: {
-                    messageId: message.messageId,
-                    content: message.content,
-                    senderId: message.senderId,
-                    senderName: message.senderName || '',
-                    sentAt: message.createdAt ? new Date(message.createdAt) : new Date()
-                }
-            } : x);
+    private sortRoomsByLastMessage(rooms: Conversation[]): Conversation[] {
+        return [...rooms].sort((a, b) => {
+            const timeA = this.toEpochMillis(a.lastMessageAt) || Date.now();
+            const timeB = this.toEpochMillis(b.lastMessageAt);
+            return timeB - timeA;
+        });
+    }
 
-            const sortedRooms = updatedRooms.sort((a, b) => {
-                let timeA = Date.now();
-                if (a.lastMessageAt) {
-                    const dateA = new Date(a.lastMessageAt);
-                    if (!isNaN(dateA.getTime())) {
-                        timeA = dateA.getTime();
-                    }
-                }
-                let timeB = 0;
-                if (b.lastMessageAt) {
-                    const dateB = new Date(b.lastMessageAt);
-                    if (!isNaN(dateB.getTime())) {
-                        timeB = dateB.getTime();
-                    }
-                }
-                return timeB - timeA;
-            });
-
-            this.meetingRooms.set([...sortedRooms]);
+    private isGroupMessage(rawMsg: any, currentConv: Conversation | null): boolean {
+        if (currentConv && (currentConv.id === rawMsg?.conversationId || currentConv.conversationId === rawMsg?.conversationId)) {
+            return (
+                currentConv.type?.toUpperCase() === 'GROUP' ||
+                currentConv.conversationType?.toLowerCase() === 'group'
+            );
         }
+
+        if (typeof rawMsg?.isGroup === 'boolean') {
+            return rawMsg.isGroup;
+        }
+
+        const explicitConvType = String(
+            rawMsg?.conversationType || rawMsg?.chatType || rawMsg?.roomType || ''
+        ).trim().toLowerCase();
+        if (explicitConvType === 'group') return true;
+        if (explicitConvType === 'direct' || explicitConvType === 'one_to_one' || explicitConvType === 'dm') {
+            return false;
+        }
+
+        if (Array.isArray(rawMsg?.participants) && rawMsg.participants.length > 2) return true;
+        if (Number(rawMsg?.memberCount) > 2) return true;
+        if (Boolean(rawMsg?.groupName || rawMsg?.conversationName || rawMsg?.title) && !rawMsg?.recievedId) {
+            return true;
+        }
+
+        return false;
+    }
+
+    private buildConversationFromMessage(message: Message): Conversation {
+        const rawMsg = message as any;
+        const convId = message.conversationId;
+        const currentConv = this.ws.currentConversation();
+        const isGroup = this.isGroupMessage(rawMsg, currentConv);
+        const msgDate = message.createdAt ? new Date(message.createdAt) : new Date();
+        const validDate = isNaN(msgDate.getTime()) ? new Date() : msgDate;
+
+        const mappedParticipants: Participant[] = Array.isArray(rawMsg.participants) && rawMsg.participants.length > 0
+            ? rawMsg.participants.map((m: any) => ({
+                userId: m.userId || m.id || '',
+                username: m.email || m.username || '',
+                firstName: m.firstName || '',
+                lastName: m.lastName || '',
+                email: m.email || '',
+                avatar: m.avatar || m.avatarUrl || '',
+                joinedAt: this.toDateOrNull(m.joinedAt),
+                role: m.role || 'member',
+                status: typeof m.status === 'number' ? GetStatusName(m.status) : (m.status || 'online'),
+                lastSeen: m.lastSeen || 0
+            }))
+            : [];
+
+        let participants: Participant[] = mappedParticipants;
+        let peerFirstName = '';
+        let peerLastName = '';
+        let peerAvatar = '';
+
+        if (!isGroup && participants.length === 0) {
+            const isIncoming = message.senderId !== this.currentUserId;
+            const peerId = isIncoming
+                ? (message.senderId || '')
+                : (rawMsg.recievedId || rawMsg.recipientId || '');
+            const rawPeerName = String(
+                isIncoming
+                    ? (rawMsg.senderName || `${rawMsg.senderFirstName || ''} ${rawMsg.senderLastName || ''}` || '')
+                    : (rawMsg.recipientName || rawMsg.conversationName || rawMsg.title || '')
+            ).trim();
+
+            const nameParts = rawPeerName ? rawPeerName.split(/\s+/) : [];
+            peerFirstName = rawMsg.senderFirstName && isIncoming
+                ? String(rawMsg.senderFirstName).trim()
+                : (nameParts[0] || 'User');
+            peerLastName = rawMsg.senderLastName && isIncoming
+                ? String(rawMsg.senderLastName).trim()
+                : (nameParts.length > 1 ? nameParts.slice(1).join(' ') : '');
+            peerAvatar = isIncoming
+                ? (rawMsg.senderAvatar || rawMsg.avatar || '')
+                : (rawMsg.recipientAvatar || rawMsg.conversationAvatar || '');
+
+            if (peerId) {
+                participants.push({
+                    userId: peerId,
+                    username: rawMsg.senderEmail || rawMsg.senderUsername || '',
+                    firstName: peerFirstName,
+                    lastName: peerLastName,
+                    email: rawMsg.senderEmail || '',
+                    avatar: peerAvatar,
+                    joinedAt: validDate,
+                    role: 'member',
+                    status: 'online',
+                    lastSeen: 0
+                });
+            }
+
+            const currentUser = this.local.getUser();
+            const myId = this.currentUserId || currentUser?.userId || '';
+            if (myId && myId !== peerId) {
+                participants.push({
+                    userId: myId,
+                    username: currentUser?.email || '',
+                    firstName: currentUser?.firstName || '',
+                    lastName: currentUser?.lastName || '',
+                    email: currentUser?.email || '',
+                    avatar: '',
+                    joinedAt: validDate,
+                    role: 'member',
+                    status: 'online',
+                    lastSeen: 0
+                });
+            }
+        } else if (isGroup && participants.length === 0 && message.senderId) {
+            const rawSenderName = String(rawMsg.senderName || '').trim();
+            const senderParts = rawSenderName ? rawSenderName.split(/\s+/) : [];
+            participants.push({
+                userId: message.senderId,
+                username: rawMsg.senderEmail || '',
+                firstName: senderParts[0] || 'Member',
+                lastName: senderParts.length > 1 ? senderParts.slice(1).join(' ') : '',
+                email: rawMsg.senderEmail || '',
+                avatar: rawMsg.senderAvatar || '',
+                joinedAt: validDate,
+                role: 'member',
+                status: 'online',
+                lastSeen: 0
+            });
+        }
+
+        const directTitle = `${peerFirstName} ${peerLastName}`.trim() || rawMsg.title || rawMsg.conversationName || 'Direct Chat';
+        const groupTitle = rawMsg.title || rawMsg.conversationName || rawMsg.groupName || (rawMsg.senderName ? `${rawMsg.senderName} Group` : 'Group Chat');
+        const resolvedTitle = isGroup ? groupTitle : directTitle;
+        const resolvedAvatar = isGroup
+            ? (rawMsg.conversationAvatar || rawMsg.groupAvatar || rawMsg.avatar || '')
+            : (peerAvatar || rawMsg.conversationAvatar || '');
+
+        const lastMessage = {
+            messageId: message.messageId || message.id || '',
+            content: message.content || '',
+            senderId: message.senderId || '',
+            senderName: rawMsg.senderName || '',
+            sentAt: validDate
+        };
+
+        return {
+            id: convId,
+            avatar: resolvedAvatar,
+            description: rawMsg.description || '',
+            lastMessageAt: validDate,
+            memberCount: rawMsg.memberCount ?? Math.max(participants.length, isGroup ? 2 : participants.length),
+            title: resolvedTitle,
+            type: isGroup ? 'GROUP' : 'DIRECT',
+            searchableMemberInfo: [],
+            participantIds: participants.map(p => p.userId || '').filter(Boolean),
+            participants,
+            isNewId: false,
+            conversationId: convId,
+            conversationType: isGroup ? 'group' : 'direct',
+            conversationName: resolvedTitle,
+            conversationAvatar: resolvedAvatar,
+            lastMessage,
+            unreadCount: this.notificationService.unreadCounts().get(convId) ?? 0
+        };
+    }
+
+    private ensureConversationInMeetingRooms(message: Message): Conversation | null {
+        const convId = message?.conversationId?.trim();
+        if (!convId) return null;
+
+        const existing = this.meetingRooms().find(
+            x => x.id === convId || x.conversationId === convId
+        );
+        if (existing) {
+            return existing;
+        }
+
+        const newConversation = this.buildConversationFromMessage(message);
+        const updatedRooms = this.sortRoomsByLastMessage(
+            this.deduplicateRooms([newConversation, ...this.meetingRooms()])
+        );
+        this.meetingRooms.set(updatedRooms);
+
+        const isGroup = newConversation.type?.toUpperCase() === 'GROUP';
+        const lastMessageAtMs = this.toEpochMillis(newConversation.lastMessageAt) || Date.now();
+        void this.idb.upsert(DbStore.CONVERSATIONS, {
+            id: convId,
+            type: isGroup ? 'group' : 'direct',
+            isGroup,
+            lastMessageAt: lastMessageAtMs,
+            unreadCount: this.notificationService.unreadCounts().get(convId) ?? 0,
+            data: newConversation,
+        }).catch(err => console.error('[ChatService] Failed to cache newly discovered conversation:', err));
+
+        return newConversation;
+    }
+
+    updateConversationLastMessage(message: any): void {
+        const convId = message?.conversationId;
+        if (!convId) return;
+
+        let conversation = this.meetingRooms().find(x => x.id === convId || x.conversationId === convId);
+        if (!conversation) {
+            conversation = this.ensureConversationInMeetingRooms(message as Message) ?? undefined;
+            if (!conversation) return;
+        }
+
+        const sentAt = message.createdAt ? new Date(message.createdAt) : new Date();
+        const currentRooms = this.meetingRooms();
+        const updatedRooms = currentRooms.map(x => (x.id === conversation!.id || x.conversationId === convId) ? {
+            ...x,
+            lastMessageAt: sentAt,
+            lastMessage: {
+                messageId: message.messageId,
+                content: message.content,
+                senderId: message.senderId,
+                senderName: message.senderName || '',
+                sentAt
+            }
+        } : x);
+
+        this.meetingRooms.set(this.sortRoomsByLastMessage(updatedRooms));
     }
 
     async getMessages(conversationId: string, recipientId: string, page: number, limit: number, append: boolean = false): Promise<void> {
@@ -847,6 +1038,9 @@ export class ChatService {
                 }
             }
         }
+
+        // Ensure conversation exists in meetingRooms (create Direct or Group entry if first message)
+        this.ensureConversationInMeetingRooms(message);
 
         // Add to current chat view && remove from pending messages if it's a sent message
         // If the message is from the current user, update its state and return early

@@ -103,9 +103,11 @@ export interface UserFilterOptions {
 }
 
 export interface RegisterUserRequest {
+  // Strictly null/empty/0 on new registration
+  userId?: number | null;
   // Core public.users fields
   organizationId: number;
-  employeeCode?: string;
+  employeeCode?: string | null;
   firstName: string;
   lastName: string;
   fatherName?: string;
@@ -195,9 +197,9 @@ export interface RegisteredUserResponse {
 
 export interface UpdateUserRequest {
   id: string;
-  userId?: number;
+  userId: number;
   organizationId: number;
-  employeeCode?: string;
+  employeeCode: string;
   firstName?: string;
   lastName?: string;
   fatherName?: string;

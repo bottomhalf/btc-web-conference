@@ -551,6 +551,17 @@ export class ManageService {
    * Register or update a user under an organization via backend API: POST api/user/register
    */
   async registerUserApi(payload: RegisterUserRequest, formMeta: Partial<ManagedUser>): Promise<{ success: boolean; message: string; user?: ManagedUser }> {
+    const rawUserId = payload.userId;
+    const rawEmpCode = payload.employeeCode !== undefined && payload.employeeCode !== null ? String(payload.employeeCode).trim() : '';
+    if (
+      (rawUserId !== undefined && rawUserId !== null && String(rawUserId).trim() !== '' && Number(rawUserId) !== 0) ||
+      (rawEmpCode !== '' && rawEmpCode !== '0')
+    ) {
+      const errMsg = 'userId and employeeCode must be null, empty, or 0 for user registration';
+      this._error.set(errMsg);
+      return { success: false, message: errMsg };
+    }
+
     this._isLoading.set(true);
     this._error.set(null);
 
@@ -598,7 +609,7 @@ export class ManageService {
       const fallbackMeta: Partial<ManagedUser> = {
         ...formMeta,
         organizationId: payload.organizationId,
-        employeeCode: payload.employeeCode,
+        employeeCode: payload.employeeCode ?? undefined,
         firstName: payload.firstName,
         lastName: payload.lastName,
         fatherName: payload.fatherName,
@@ -663,15 +674,29 @@ export class ManageService {
   }
 
   /**
-   * Register or update an organization user via backend API: POST api/user/register
+   * Update an existing organization user via backend API: PUT api/user/update/{id}
    */
   async updateUserApi(id: string, payload: UpdateUserRequest, formMeta: Partial<ManagedUser>): Promise<{ success: boolean; message: string; user?: ManagedUser }> {
+    const numericUserId = Number(payload.userId);
+    const trimmedEmpCode = String(payload.employeeCode ?? '').trim();
+    if (!Number.isFinite(numericUserId) || numericUserId <= 0) {
+      const errMsg = 'userId is mandatory for user update and must not be null, empty, or 0';
+      this._error.set(errMsg);
+      return { success: false, message: errMsg };
+    }
+    if (!trimmedEmpCode || trimmedEmpCode === '0') {
+      const errMsg = 'employeeCode is mandatory for user update and must not be null, empty, or 0';
+      this._error.set(errMsg);
+      return { success: false, message: errMsg };
+    }
+
     this._isLoading.set(true);
     this._error.set(null);
 
     try {
-      // Calls unified register/update endpoint: api/user/register
-      const res: any = await this.httpService.post('user/register', payload, { maxRetries: 0 });
+      const targetId = encodeURIComponent(String(payload.id || id).trim());
+      // Calls update endpoint: PUT api/user/update/{id}
+      const res: any = await this.httpService.put(`user/update/${targetId}`, payload, { maxRetries: 0 });
 
       let responseUser: RegisteredUserResponse | null = null;
       let isSuccess = false;
@@ -764,7 +789,7 @@ export class ManageService {
               {
                 id: 'act-' + Date.now(),
                 action: 'Profile Updated',
-                description: 'User details updated via user/register API',
+                description: 'User details updated via PUT user/update API',
                 timestamp: 'Just now',
                 category: 'admin'
               },
