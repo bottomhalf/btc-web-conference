@@ -326,12 +326,41 @@ export class ManageComponent implements OnInit {
       this.optionalTrim(this.modalUserForm.username) ||
       `${firstName.toLowerCase().replace(/[^a-z0-9]/g, '')}.${(lastName || 'user').toLowerCase().replace(/[^a-z0-9]/g, '')}`;
 
+    if (this.modalMode() === 'add') {
+      const regUserIdRaw = this.modalUserForm.userId;
+      const regEmpCodeRaw = String(this.modalUserForm.employeeCode ?? '').trim();
+      if (
+        (regUserIdRaw !== undefined && regUserIdRaw !== null && String(regUserIdRaw).trim() !== '' && Number(regUserIdRaw) !== 0) ||
+        (regEmpCodeRaw !== '' && regEmpCodeRaw !== '0')
+      ) {
+        this.activeModalTab.set('account');
+        this.showToast('User ID and Employee Code must be null, empty, or 0 for new user registration.', 'danger');
+        return;
+      }
+    } else {
+      const editUserIdStr = String(this.modalUserForm.userId ?? '').trim();
+      const editNumericUserId = /^\d+$/.test(editUserIdStr) ? Number(editUserIdStr) : NaN;
+      const editEmpCode = String(this.modalUserForm.employeeCode ?? '').trim();
+      if (!Number.isFinite(editNumericUserId) || editNumericUserId <= 0) {
+        this.activeModalTab.set('account');
+        this.showToast('User ID is mandatory for update and must not be null, empty, or 0.', 'danger');
+        return;
+      }
+      if (!editEmpCode || editEmpCode === '0') {
+        this.activeModalTab.set('account');
+        this.showToast('Employee Code is mandatory for update and must not be null, empty, or 0.', 'danger');
+        return;
+      }
+    }
+
     this.isSavingUser.set(true);
     try {
       if (this.modalMode() === 'add') {
         const registerPayload: RegisterUserRequest = {
+          userId: null,
           organizationId: sessionOrgId,
           // Employee Code is generated strictly by the backend on creation
+          employeeCode: null,
           firstName,
           lastName,
           fatherName: this.optionalTrim(this.modalUserForm.fatherName),
@@ -382,13 +411,14 @@ export class ManageComponent implements OnInit {
           this.showToast(result.message || 'Failed to register user', 'danger');
         }
       } else if (this.modalUserForm.id) {
-        const rawUserId = String(this.modalUserForm.userId ?? this.modalUserForm.id ?? '').trim();
-        const numericUserId = /^\d+$/.test(rawUserId) ? Number(rawUserId) : undefined;
+        const rawUserId = String(this.modalUserForm.userId ?? '').trim();
+        const numericUserId = Number(rawUserId);
+        const empCode = String(this.modalUserForm.employeeCode ?? '').trim();
         const updatePayload: UpdateUserRequest = {
           id: this.modalUserForm.id,
-          ...(numericUserId !== undefined ? { userId: numericUserId } : {}),
+          userId: numericUserId,
           organizationId: sessionOrgId,
-          employeeCode: this.optionalTrim(this.modalUserForm.employeeCode),
+          employeeCode: empCode,
           firstName,
           lastName,
           fatherName: this.optionalTrim(this.modalUserForm.fatherName),
