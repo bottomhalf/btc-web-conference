@@ -496,7 +496,6 @@ export class ChatComponent implements OnInit, OnDestroy {
             this.isCreatingGroup = false;
             if (res.isSuccess && res.responseBody) {
                 this.notifyGroupCreatedService.execute(res.responseBody.id, this.currentUserId);
-                this.chatService.getMeetingRooms();
 
                 const currentUserName = this.user.firstName + " " + (this.user.lastName || '');
                 const convId = res.responseBody.id;

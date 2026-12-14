@@ -481,20 +481,25 @@ export class ConfeetSocketService {
 
     private async persistIncomingInitUserList(message: any): Promise<void> {
         let rawConversations: any[] = [];
+        let hasAuthoritativeList = false;
         if (message && Array.isArray(message.conversations)) {
             rawConversations = message.conversations;
+            hasAuthoritativeList = true;
         } else if (Array.isArray(message)) {
             rawConversations = message;
+            hasAuthoritativeList = true;
         }
-        if (rawConversations.length === 0) return;
+        if (!hasAuthoritativeList) return;
 
         const existingList = await this.idb.getAll(DbStore.CONVERSATIONS);
         const existingMap = new Map<string, ConversationRecord>(existingList.map((c) => [c.id, c]));
 
         const records: ConversationRecord[] = [];
+        const serverConvIds = new Set<string>();
         for (const conv of rawConversations) {
             const convId = conv?.id || conv?.conversationId || '';
             if (!convId) continue;
+            serverConvIds.add(convId);
 
             const existing = existingMap.get(convId);
             const unreadCount =
@@ -548,14 +553,22 @@ export class ConfeetSocketService {
             });
         }
 
+        const staleIds = existingList
+            .filter((c) => !serverConvIds.has(c.id) && !c.data?.isNewId)
+            .map((c) => c.id);
+        if (staleIds.length > 0) {
+            await this.idb.deleteMany(DbStore.CONVERSATIONS, staleIds);
+        }
+
         if (records.length > 0) {
             await this.idb.insertMany(DbStore.CONVERSATIONS, records);
-            await this.idb.upsert(DbStore.SYNC_META, {
-                key: 'init_userlist',
-                lastSyncedAt: Date.now(),
-                data: { conversationCount: records.length },
-            });
         }
+
+        await this.idb.upsert(DbStore.SYNC_META, {
+            key: 'init_userlist',
+            lastSyncedAt: Date.now(),
+            data: { conversationCount: records.length },
+        });
     }
 
     private async persistIncomingDelivered(delivered: MessageDelivered): Promise<void> {

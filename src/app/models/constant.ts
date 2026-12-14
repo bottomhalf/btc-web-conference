@@ -33,6 +33,7 @@ export const InMeetingRoom = "btc/in-meeting-room";
 export const Preview = "btc/in-meeting-room";
 export const Meeting = "btc/meeting";
 export const Login = "login";
+export const RegisterOrganizationPage = "register-organization";
 export const ChatPage = "btc/chat";
 export const CalendarPage = "btc/calendar";
 export const LandingPage = "home";
