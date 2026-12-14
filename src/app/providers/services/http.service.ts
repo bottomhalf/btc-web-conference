@@ -39,7 +39,7 @@ export class HttpService {
     async login<T = any>(url: string, body: any, options?: RequestOptions): Promise<ResponseModel> {
         const response = await this.post<T>(url, body, options);
         if (response.isSuccess && response.responseBody) {
-            this.jwtService.setLoginDetail(response.responseBody);
+            this.jwtService.setLoginDetail(response.responseBody, response.accessToken);
         }
         return response;
     }

@@ -16,6 +16,7 @@ export const hand_raise = "hand_raise";
 export const hand_down = "hand_down";
 export const Chat = "chat";
 export const BTCUSer = "BTCUser";
+export const LoginDetailKey = "btc_login_detail";
 export const ServerError = 500;
 export const ServerNotAvailable = 503;
 export const BadRequest = 400;

@@ -18,6 +18,11 @@ export function hasIdbInspectorAccess(local: LocalService): boolean {
     return true;
   }
 
+  const loginDetail = local.getLoginDetail();
+  if (loginDetail?.isOrganizationAdmin) {
+    return true;
+  }
+
   const user = local.getUser();
   const normalizedRole = user?.role?.trim().toLowerCase();
   if (normalizedRole && IDB_INSPECTOR_ALLOWED_ROLES.has(normalizedRole)) {

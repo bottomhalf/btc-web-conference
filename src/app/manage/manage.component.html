@@ -283,7 +283,12 @@
 
   <!-- Main Content: Table or Grid View -->
   <main class="content-body">
-    @if (manageService.totalFilteredCount() === 0) {
+    @if (manageService.isLoading() && manageService.users().length === 0) {
+    <div class="empty-state-card">
+      <h3>Loading users...</h3>
+      <p>Fetching organization directory users from server.</p>
+    </div>
+    } @else if (manageService.totalFilteredCount() === 0) {
     <!-- Empty State -->
     <div class="empty-state-card">
       <div class="empty-icon-circle">
@@ -292,11 +297,19 @@
           <line x1="21" y1="21" x2="16.65" y2="16.65"/>
         </svg>
       </div>
+      @if (manageService.users().length === 0) {
+      <h3>No users found</h3>
+      <p>No organization users loaded yet. Click Add User to register a user.</p>
+      <button class="btn btn-primary btn-sm" (click)="openAddUserModal()">
+        <span>Add User</span>
+      </button>
+      } @else {
       <h3>No users found</h3>
       <p>No directory users matched your search or active filter criteria.</p>
       <button class="btn btn-primary btn-sm" (click)="resetAllFilters()">
         <span>Clear Filters</span>
       </button>
+      }
     </div>
     } @else if (viewMode() === 'table') {
     <!-- TABLE VIEW -->
@@ -377,8 +390,8 @@
                   <div class="user-meta">
                     <span class="user-fullname">{{ user.firstName }} {{ user.lastName }}</span>
                     <div class="user-submeta">
-                      <span class="user-uid" (click)="copyToClipboard(user.userId, user.id + '_uid', $event)" title="Click to copy User ID">
-                        {{ user.userId }}
+                      <span class="user-uid" (click)="copyToClipboard(user.employeeCode || user.userId, user.id + '_uid', $event)" title="Click to copy ID">
+                        {{ user.employeeCode || user.userId }}
                         @if (copiedId() === user.id + '_uid') {
                         <span class="copied-badge">Copied</span>
                         }
@@ -865,8 +878,8 @@
 
   <!-- ADD / EDIT USER MODAL -->
   @if (isModalOpen()) {
-  <div class="modal-backdrop" (click)="closeUserModal()">
-    <div class="modal-card" (click)="$event.stopPropagation()">
+  <div class="modal-backdrop" (click)="!isSavingUser() && closeUserModal()">
+    <div class="modal-card modal-card-lg" (click)="$event.stopPropagation()">
       <div class="modal-header">
         <div class="modal-title-wrap">
           <div class="modal-icon-badge">
@@ -877,102 +890,338 @@
             }
           </div>
           <div>
-            <h3 class="modal-title">{{ modalMode() === 'add' ? 'Add New Directory User' : 'Edit User Profile' }}</h3>
-            <p class="modal-subtitle">{{ modalMode() === 'add' ? 'Create a user profile with role and access permissions' : 'Update account info, department, and capabilities' }}</p>
+            <h3 class="modal-title">{{ modalMode() === 'add' ? 'Add New User (Users & Login)' : 'Edit User Profile' }}</h3>
+            <p class="modal-subtitle">{{ modalMode() === 'add' ? 'Create directory user record (`users`) and authentication credentials (`login`)' : 'Update account, employment, personal profile, and login access' }}</p>
           </div>
         </div>
 
-        <button class="modal-close-btn" (click)="closeUserModal()" title="Close modal">
+        <button type="button" class="modal-close-btn" [disabled]="isSavingUser()" (click)="closeUserModal()" title="Close modal">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+
+      <!-- Modal Section Tabs -->
+      <div class="modal-tabs" role="tablist">
+        <button
+          type="button"
+          class="modal-tab-btn"
+          [disabled]="isSavingUser()"
+          [class.active]="activeModalTab() === 'account'"
+          (click)="setModalTab('account')"
+        >
+          Account &amp; Login
+        </button>
+        <button
+          type="button"
+          class="modal-tab-btn"
+          [disabled]="isSavingUser()"
+          [class.active]="activeModalTab() === 'employment'"
+          (click)="setModalTab('employment')"
+        >
+          Employment <span class="tab-opt">(Optional)</span>
+        </button>
+        <button
+          type="button"
+          class="modal-tab-btn"
+          [disabled]="isSavingUser()"
+          [class.active]="activeModalTab() === 'profile'"
+          (click)="setModalTab('profile')"
+        >
+          Personal &amp; Address <span class="tab-opt">(Optional)</span>
+        </button>
+        <button
+          type="button"
+          class="modal-tab-btn"
+          [disabled]="isSavingUser()"
+          [class.active]="activeModalTab() === 'permissions'"
+          (click)="setModalTab('permissions')"
+        >
+          Permissions
         </button>
       </div>
 
       <div class="modal-body">
         <form class="user-form" (ngSubmit)="saveUserModal()">
-          <!-- Names Row -->
-          <div class="form-row">
-            <div class="form-group col-6">
-              <label class="form-label">First Name <span class="required">*</span></label>
-              <input type="text" class="form-input" placeholder="e.g. Alex" [(ngModel)]="modalUserForm.firstName" name="firstName" required />
+          <!-- TAB 1: MINIMAL QUICK REGISTRATION (`users` + `login` required fields only) -->
+          @if (activeModalTab() === 'account') {
+          <div class="form-section">
+            <h5 class="form-section-title">Quick Registration &mdash; Required Fields</h5>
+            <div class="form-row">
+              <div class="form-group col-6">
+                <label class="form-label">First Name <span class="required">*</span></label>
+                <input type="text" class="form-input" placeholder="e.g. Alex" [(ngModel)]="modalUserForm.firstName" name="firstName" required />
+              </div>
+              <div class="form-group col-6">
+                <label class="form-label">Last Name</label>
+                <input type="text" class="form-input" placeholder="e.g. Morgan" [(ngModel)]="modalUserForm.lastName" name="lastName" />
+              </div>
             </div>
-            <div class="form-group col-6">
-              <label class="form-label">Last Name</label>
-              <input type="text" class="form-input" placeholder="e.g. Morgan" [(ngModel)]="modalUserForm.lastName" name="lastName" />
+
+            <div class="form-row">
+              <div class="form-group col-6">
+                <label class="form-label">Work Email <span class="required">*</span></label>
+                <input type="email" class="form-input" placeholder="name@company.com" [(ngModel)]="modalUserForm.email" name="email" required />
+              </div>
+              <div class="form-group col-6">
+                <label class="form-label">Mobile Number <span class="required" *ngIf="modalMode() === 'add'">*</span></label>
+                <input type="tel" class="form-input" placeholder="+91 9876543210" [(ngModel)]="modalUserForm.mobile" name="mobile" />
+              </div>
+            </div>
+
+            <div class="form-row">
+              <div class="form-group col-6">
+                <label class="form-label">Employee Code <span class="badge-readonly">Read-only</span></label>
+                <input
+                  type="text"
+                  class="form-input form-input-readonly"
+                  [placeholder]="modalMode() === 'add' ? 'Generated automatically by server' : 'Not assigned yet'"
+                  [ngModel]="modalUserForm.employeeCode || ''"
+                  name="employeeCodeQuick"
+                  readonly
+                />
+              </div>
+              <div class="form-group col-6">
+                <label class="form-label">Organization ID <span class="badge-readonly">Read-only</span></label>
+                <input
+                  type="text"
+                  class="form-input form-input-readonly"
+                  [ngModel]="modalUserForm.organizationId ?? ''"
+                  name="organizationIdReadonly"
+                  readonly
+                />
+              </div>
+            </div>
+
+            <div class="form-row">
+              <div class="form-group col-6">
+                <label class="form-label">Role</label>
+                <select class="form-select" [ngModel]="modalUserForm.role" (ngModelChange)="onModalRoleChange($event)" name="role">
+                  @for (role of availableRoles; track role) {
+                  <option [value]="role">{{ role }}</option>
+                  }
+                </select>
+              </div>
+              <div class="form-group col-6">
+                <label class="form-label">{{ modalMode() === 'add' ? 'Password' : 'New Password (optional)' }}</label>
+                <div class="input-with-toggle">
+                  <input
+                    [type]="showModalPassword() ? 'text' : 'password'"
+                    class="form-input"
+                    [placeholder]="modalMode() === 'add' ? 'Leave blank for default: TempPass@123' : 'Leave blank to keep unchanged'"
+                    [(ngModel)]="modalUserForm.password"
+                    name="password"
+                  />
+                  <button
+                    type="button"
+                    class="btn-inline-toggle"
+                    (click)="showModalPassword.set(!showModalPassword())"
+                    [title]="showModalPassword() ? 'Hide password' : 'Show password'"
+                  >
+                    {{ showModalPassword() ? 'Hide' : 'Show' }}
+                  </button>
+                </div>
+              </div>
             </div>
           </div>
 
-          <!-- Email & Phone / Mobile Row -->
-          <div class="form-row">
-            <div class="form-group col-6">
-              <label class="form-label">Email Address <span class="required">*</span></label>
-              <input type="email" class="form-input" placeholder="name@confeet.com" [(ngModel)]="modalUserForm.email" name="email" required />
+          <p class="modal-quick-hint">
+            Employee Code is generated automatically by the backend. All other fields (Department, Login flags, Personal Profile, and Address) are optional and can be updated anytime from the tabs above.
+          </p>
+          }
+
+          <!-- TAB 2: OPTIONAL EMPLOYMENT & LOGIN SETTINGS -->
+          @if (activeModalTab() === 'employment') {
+          <div class="form-section">
+            <h5 class="form-section-title">Employment &amp; Organization (Optional)</h5>
+            <div class="form-row">
+              <div class="form-group col-6">
+                <label class="form-label">Employee Code <span class="badge-readonly">Read-only</span></label>
+                <input
+                  type="text"
+                  class="form-input form-input-readonly"
+                  [placeholder]="modalMode() === 'add' ? 'Generated automatically by server' : 'Not assigned yet'"
+                  [ngModel]="modalUserForm.employeeCode || ''"
+                  name="employeeCode"
+                  readonly
+                />
+              </div>
+              <div class="form-group col-6">
+                <label class="form-label">Department</label>
+                <select class="form-select" [(ngModel)]="modalUserForm.department" name="department">
+                  @if (modalUserForm.department && !availableDepartments.includes(modalUserForm.department)) {
+                  <option [value]="modalUserForm.department">{{ modalUserForm.department }}</option>
+                  }
+                  @for (dept of availableDepartments; track dept) {
+                  <option [value]="dept">{{ dept }}</option>
+                  }
+                </select>
+              </div>
             </div>
-            <div class="form-group col-6">
-              <label class="form-label">Mobile / Phone Number</label>
-              <input type="tel" class="form-input" placeholder="+1 (555) 000-0000" [(ngModel)]="modalUserForm.phone" name="phone" />
+
+            <div class="form-row">
+              <div class="form-group col-6">
+                <label class="form-label">Designation / Job Title</label>
+                <input type="text" class="form-input" placeholder="e.g. Senior Software Engineer" [(ngModel)]="modalUserForm.designation" name="designation" />
+              </div>
+              <div class="form-group col-6">
+                <label class="form-label">Employment Type</label>
+                <select class="form-select" [(ngModel)]="modalUserForm.employmentType" name="employmentType">
+                  <option [ngValue]="undefined">Not specified</option>
+                  @for (emp of availableEmploymentTypes; track emp.value) {
+                  <option [value]="emp.value">{{ emp.label }}</option>
+                  }
+                </select>
+              </div>
+            </div>
+
+            <div class="form-row">
+              <div class="form-group col-6">
+                <label class="form-label">Joining Date</label>
+                <input type="date" class="form-input" [(ngModel)]="modalUserForm.joiningDate" name="joiningDate" />
+              </div>
+              <div class="form-group col-6">
+                <label class="form-label">Account Status</label>
+                <select class="form-select" [(ngModel)]="modalUserForm.status" name="status">
+                  <option value="active">Active</option>
+                  <option value="invited">Invited / Pending</option>
+                  <option value="online">Online</option>
+                  <option value="away">Away</option>
+                  <option value="busy">Busy</option>
+                  <option value="offline">Offline</option>
+                  <option value="inactive">Inactive</option>
+                  <option value="suspended">Suspended</option>
+                  <option value="left">Left Organization</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="form-row">
+              <div class="form-group col-6">
+                <label class="form-label">Alternate Phone Number</label>
+                <input type="tel" class="form-input" placeholder="Optional backup phone" [(ngModel)]="modalUserForm.alternateNumber" name="alternateNumber" />
+              </div>
+              <div class="form-group col-6">
+                <label class="form-label">Reporting Manager User ID</label>
+                <input type="number" min="1" class="form-input" placeholder="Optional manager userId" [(ngModel)]="modalUserForm.reportingManagerId" name="reportingManagerId" />
+              </div>
             </div>
           </div>
 
-          <!-- Username & Password Row -->
-          <div class="form-row">
-            <div class="form-group col-6">
-              <label class="form-label">Username</label>
-              <input type="text" class="form-input" placeholder="e.g. alex.morgan" [(ngModel)]="modalUserForm.username" name="username" />
+          <div class="form-section">
+            <h5 class="form-section-title">Login Settings (`public.login` &mdash; Optional)</h5>
+            <div class="form-row">
+              <div class="form-group col-6">
+                <label class="form-label">Username</label>
+                <input type="text" class="form-input" placeholder="Auto: first.last" [(ngModel)]="modalUserForm.username" name="username" />
+              </div>
+              <div class="form-group col-6">
+                <label class="form-label">Login Org Code (`code`)</label>
+                <input type="text" maxlength="5" class="form-input" placeholder="e.g. BOT" [(ngModel)]="modalUserForm.code" name="loginCode" />
+              </div>
             </div>
-            @if (modalMode() === 'add') {
-            <div class="form-group col-6">
-              <label class="form-label">Password</label>
-              <input type="password" class="form-input" placeholder="Min. 8 characters (default: TempPass@123)" [(ngModel)]="modalUserForm.password" name="password" />
-            </div>
-            } @else {
-            <div class="form-group col-6">
-              <label class="form-label">Avatar URL</label>
-              <input type="text" class="form-input" placeholder="https://..." [(ngModel)]="modalUserForm.avatarUrl" name="avatarUrl" />
-            </div>
-            }
-          </div>
 
-          <!-- Role & Department Row -->
-          <div class="form-row">
-            <div class="form-group col-6">
-              <label class="form-label">System Role</label>
-              <select class="form-select" [ngModel]="modalUserForm.role" (ngModelChange)="onModalRoleChange($event)" name="role">
-                @for (role of availableRoles; track role) {
-                <option [value]="role">{{ role }}</option>
-                }
-              </select>
-            </div>
-            <div class="form-group col-6">
-              <label class="form-label">Department</label>
-              <select class="form-select" [(ngModel)]="modalUserForm.department" name="department">
-                @for (dept of availableDepartments; track dept) {
-                <option [value]="dept">{{ dept }}</option>
-                }
-              </select>
+            <div class="checkbox-grid modal-toggle-grid">
+              <label class="checkbox-label">
+                <input type="checkbox" class="custom-checkbox" [(ngModel)]="modalUserForm.isOrganizationAdmin" name="isOrganizationAdmin" />
+                <span>Organization Admin</span>
+              </label>
+              <label class="checkbox-label">
+                <input type="checkbox" class="custom-checkbox" [(ngModel)]="modalUserForm.isActive" name="isActive" />
+                <span>Login Enabled (`isActive`)</span>
+              </label>
+              <label class="checkbox-label">
+                <input type="checkbox" class="custom-checkbox" [(ngModel)]="modalUserForm.isAccountConfig" name="isAccountConfig" />
+                <span>Account Configured</span>
+              </label>
+              <label class="checkbox-label">
+                <input type="checkbox" class="custom-checkbox" [(ngModel)]="modalUserForm.mfaEnabled" name="mfaEnabled" />
+                <span>MFA / 2FA Enabled</span>
+              </label>
             </div>
           </div>
+          }
 
-          <!-- Designation & Status Row -->
-          <div class="form-row">
-            <div class="form-group col-6">
-              <label class="form-label">Job Title / Designation</label>
-              <input type="text" class="form-input" placeholder="e.g. Senior Software Engineer" [(ngModel)]="modalUserForm.designation" name="designation" />
+          <!-- TAB 3: PERSONAL PROFILE & ADDRESS (`public.users`) -->
+          @if (activeModalTab() === 'profile') {
+          <div class="form-section">
+            <h5 class="form-section-title">Personal Details (Optional)</h5>
+            <div class="form-row">
+              <div class="form-group col-6">
+                <label class="form-label">Date of Birth</label>
+                <input type="date" class="form-input" [(ngModel)]="modalUserForm.dateOfBirth" name="dateOfBirth" />
+              </div>
+              <div class="form-group col-6">
+                <label class="form-label">Gender</label>
+                <select class="form-select" [(ngModel)]="modalUserForm.gender" name="gender">
+                  <option [ngValue]="undefined">Not specified</option>
+                  <option value="m">Male (m)</option>
+                  <option value="f">Female (f)</option>
+                  <option value="o">Other (o)</option>
+                </select>
+              </div>
             </div>
-            <div class="form-group col-6">
-              <label class="form-label">Account Status</label>
-              <select class="form-select" [(ngModel)]="modalUserForm.status" name="status">
-                <option value="active">Active</option>
-                <option value="online">Online</option>
-                <option value="away">Away</option>
-                <option value="busy">Busy</option>
-                <option value="offline">Offline</option>
-                <option value="invited">Invited / Pending</option>
-                <option value="suspended">Suspended</option>
-              </select>
+
+            <div class="form-row">
+              <div class="form-group col-6">
+                <label class="form-label">Father's Name</label>
+                <input type="text" class="form-input" placeholder="Father's full name" [(ngModel)]="modalUserForm.fatherName" name="fatherName" />
+              </div>
+              <div class="form-group col-6">
+                <label class="form-label">Mother's Name</label>
+                <input type="text" class="form-input" placeholder="Mother's full name" [(ngModel)]="modalUserForm.motherName" name="motherName" />
+              </div>
             </div>
+
+            <div class="form-row">
+              <div class="form-group col-6">
+                <label class="form-label">Nationality</label>
+                <input type="text" class="form-input" placeholder="e.g. Indian" [(ngModel)]="modalUserForm.nationality" name="nationality" />
+              </div>
+              <div class="form-group col-6">
+                <label class="form-label">Avatar / Image URL</label>
+                <input type="text" class="form-input" placeholder="https://..." [(ngModel)]="modalUserForm.avatarUrl" name="avatarUrl" />
+              </div>
+            </div>
+
+            <label class="checkbox-label mt-2">
+              <input type="checkbox" class="custom-checkbox" [(ngModel)]="modalUserForm.maritalStatus" name="maritalStatus" />
+              <span>Married (`maritalStatus`)</span>
+            </label>
           </div>
 
-          <!-- Granular Permissions Section -->
+          <div class="form-section">
+            <h5 class="form-section-title">Address Details (`public.users`)</h5>
+            <div class="form-group">
+              <label class="form-label">Street Address</label>
+              <input type="text" class="form-input" placeholder="House / Street / Locality" [(ngModel)]="modalUserForm.address" name="address" />
+            </div>
+
+            <div class="form-row">
+              <div class="form-group col-6">
+                <label class="form-label">City</label>
+                <input type="text" class="form-input" placeholder="e.g. Bengaluru" [(ngModel)]="modalUserForm.city" name="city" />
+              </div>
+              <div class="form-group col-6">
+                <label class="form-label">State</label>
+                <input type="text" class="form-input" placeholder="e.g. Karnataka" [(ngModel)]="modalUserForm.state" name="state" />
+              </div>
+            </div>
+
+            <div class="form-row">
+              <div class="form-group col-6">
+                <label class="form-label">Pin / Postal Code</label>
+                <input type="number" class="form-input" placeholder="e.g. 560001" [(ngModel)]="modalUserForm.pinCode" name="pinCode" />
+              </div>
+              <div class="form-group col-6">
+                <label class="form-label">Country</label>
+                <input type="text" class="form-input" placeholder="e.g. India" [(ngModel)]="modalUserForm.country" name="country" />
+              </div>
+            </div>
+          </div>
+          }
+
+          <!-- TAB 3: GRANULAR PERMISSIONS & ADMIN NOTES -->
+          @if (activeModalTab() === 'permissions') {
           @if (modalUserForm.permissions) {
           <div class="form-section">
             <h5 class="form-section-title">Granular Permissions</h5>
@@ -1011,22 +1260,35 @@
                 <input type="checkbox" class="custom-checkbox" [(ngModel)]="modalUserForm.permissions.canAccessAdminMonitor" name="permAdminMonitor" />
                 <span>Admin Monitor</span>
               </label>
+
+              <label class="checkbox-label">
+                <input type="checkbox" class="custom-checkbox" [(ngModel)]="modalUserForm.permissions.canManageIntegrations" name="permIntegrations" />
+                <span>Manage Integrations</span>
+              </label>
             </div>
           </div>
           }
 
-          <!-- Notes -->
           <div class="form-group">
             <label class="form-label">Admin Notes</label>
-            <textarea class="form-textarea" rows="2" placeholder="Optional notes about this account..." [(ngModel)]="modalUserForm.notes" name="notes"></textarea>
+            <textarea class="form-textarea" rows="3" placeholder="Optional notes about this account..." [(ngModel)]="modalUserForm.notes" name="notes"></textarea>
           </div>
+          }
         </form>
       </div>
 
       <div class="modal-footer">
-        <button type="button" class="btn btn-secondary" (click)="closeUserModal()">Cancel</button>
-        <button type="button" class="btn btn-primary" (click)="saveUserModal()">
+        <button type="button" class="btn btn-secondary" [disabled]="isSavingUser()" (click)="closeUserModal()">Cancel</button>
+        <button type="button" class="btn btn-primary" [disabled]="isSavingUser()" (click)="saveUserModal()">
+          @if (isSavingUser()) {
+          <svg class="btn-spinner" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+            <circle cx="12" cy="12" r="9" stroke-opacity="0.25"/>
+            <path d="M21 12a9 9 0 0 0-9-9" stroke-linecap="round"/>
+          </svg>
+          <span>{{ modalMode() === 'add' ? 'Creating user...' : 'Saving changes...' }}</span>
+          } @else {
           <span>{{ modalMode() === 'add' ? 'Create User' : 'Save Changes' }}</span>
+          }
         </button>
       </div>
     </div>
