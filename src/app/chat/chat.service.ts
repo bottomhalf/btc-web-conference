@@ -61,6 +61,9 @@ export class ChatService {
     private currentUserId: string = "";
 
     private socketSubscriptions = new Subscription();
+    private initUserListSub: Subscription | null = null;
+    private roomsSyncGeneration = 0;
+    private latestServerSyncGeneration = 0;
     private processedMessageIds = new Set<string>();
     private readonly idb = inject(IndexedDbService);
     private isFlushingPending = false;
@@ -152,20 +155,68 @@ export class ChatService {
         this._isChatActive.set(isActive);
     }
 
-    // HTTP Methods
+    // Two-step userlist sync:
+    // 1. Render cached conversations immediately from IndexedDB.
+    // 2. Request `init_userlist` over WebSocket in the background and update the UI.
     async getMeetingRooms(): Promise<void> {
-        this.isLoading.set(true);
-        this.ws.isConnected$.pipe(
+        const syncGen = ++this.roomsSyncGeneration;
+        if (this.meetingRooms().length === 0) {
+            this.isLoading.set(true);
+        }
+
+        // Step 2: Queue background WebSocket sync once connected
+        this.initUserListSub?.unsubscribe();
+        this.initUserListSub = this.ws.isConnected$.pipe(
             filter(isConnected => isConnected),
             take(1)
         ).subscribe(() => {
             this.ws.getInitUser();
         });
-        // const res = await this.http.get(`conversations/rooms?pageNumber=1&pageSize=20`);
-        // if (res.isSuccess && res.responseBody) {
-        //     this.meetingRooms.set(res.responseBody.data || []);
-        // }
-        this.isLoading.set(false);
+
+        // Step 1: Hydrate immediately from IndexedDB
+        await this.hydrateMeetingRoomsFromIdb(syncGen);
+    }
+
+    private async hydrateMeetingRoomsFromIdb(syncGen: number): Promise<void> {
+        try {
+            const stored = await this.idb.getAll(DbStore.CONVERSATIONS, {
+                orderBy: 'lastMessageAt',
+                descending: true,
+            });
+
+            // Never let a slower IndexedDB read overwrite fresher WebSocket data
+            if (this.latestServerSyncGeneration >= syncGen) {
+                return;
+            }
+
+            if (stored.length > 0) {
+                const cachedRooms = this.deduplicateRooms(
+                    stored.map(record => this.normalizeConversationDates(record.data))
+                );
+                this.meetingRooms.set(cachedRooms);
+                void this.notificationService.hydrateFromIdb();
+            }
+        } catch (err) {
+            console.error('[ChatService] Failed to hydrate conversations from IndexedDB:', err);
+        } finally {
+            if (this.meetingRooms().length > 0 || !this.ws.isConnected) {
+                this.isLoading.set(false);
+            }
+        }
+    }
+
+    async removeConversationFromCache(conversationId: string): Promise<void> {
+        if (!conversationId) return;
+        try {
+            await Promise.all([
+                this.idb.delete(DbStore.CONVERSATIONS, conversationId),
+                this.idb.deleteWhere(DbStore.MESSAGES, { conversationId }),
+                this.idb.deleteWhere(DbStore.NOTIFICATIONS, { conversationId }),
+            ]);
+            this.notificationService.markConversationRead(conversationId);
+        } catch (err) {
+            console.error('[ChatService] Failed to remove deleted conversation from IndexedDB:', err);
+        }
     }
 
     async getPresignedUrl(payload: { fileName: string, contentType: string, conversationId: string }): Promise<any> {
@@ -664,7 +715,44 @@ export class ChatService {
         return isNaN(date.getTime()) ? null : date;
     }
 
+    private normalizeConversationDates(conv: Conversation): Conversation {
+        const participants = (conv.participants || []).map(p => ({
+            ...p,
+            joinedAt: p.joinedAt ? this.toDateOrNull(p.joinedAt) : null,
+        }));
+        const lastMessage = conv.lastMessage
+            ? {
+                ...conv.lastMessage,
+                sentAt: this.toDateOrNull(conv.lastMessage.sentAt) || conv.lastMessage.sentAt,
+            }
+            : null;
+        return {
+            ...conv,
+            lastMessageAt: this.toDateOrNull(conv.lastMessageAt),
+            participants,
+            lastMessage,
+        };
+    }
+
+    private deduplicateRooms(rooms: Conversation[]): Conversation[] {
+        const uniqueRooms: Conversation[] = [];
+        const seenIds = new Set<string>();
+        for (const room of rooms) {
+            const roomKey = room.id || room.conversationId;
+            if (roomKey && !seenIds.has(roomKey)) {
+                seenIds.add(roomKey);
+                uniqueRooms.push(room);
+            } else if (!roomKey) {
+                uniqueRooms.push(room);
+            }
+        }
+        return uniqueRooms;
+    }
+
     private handleInitUserList(message: any) {
+        this.latestServerSyncGeneration = this.roomsSyncGeneration;
+        this.isLoading.set(false);
+
         let rawConversations: any[] = [];
         if (message && message.conversations && Array.isArray(message.conversations)) {
             rawConversations = message.conversations;
@@ -718,19 +806,7 @@ export class ChatService {
                 };
             });
 
-            // Deduplicate rooms by ID
-            const uniqueRooms: Conversation[] = [];
-            const seenIds = new Set<string>();
-            for (const room of mappedRooms) {
-                const roomKey = room.id || room.conversationId;
-                if (roomKey && !seenIds.has(roomKey)) {
-                    seenIds.add(roomKey);
-                    uniqueRooms.push(room);
-                } else if (!roomKey) {
-                    uniqueRooms.push(room);
-                }
-            }
-
+            const uniqueRooms = this.deduplicateRooms(mappedRooms);
             this.meetingRooms.set(uniqueRooms);
             void this.notificationService.hydrateFromIdb();
         }

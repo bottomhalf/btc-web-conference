@@ -1,0 +1,563 @@
+<div class="org-register-page">
+  <!-- Back to Home Button -->
+  <button type="button" class="btn-back-floating" (click)="goHome()">
+    <i class="fas fa-arrow-left"></i>
+    <span>Back to home</span>
+  </button>
+
+  <!-- Animated Background -->
+  <div class="global-bg-animation">
+    <div class="wave wave-1"></div>
+    <div class="wave wave-2"></div>
+    <div class="wave wave-3"></div>
+    <div class="floating-shape shape-1"></div>
+    <div class="floating-shape shape-2"></div>
+    <div class="floating-shape shape-3"></div>
+    <div class="floating-shape shape-4"></div>
+    <div class="floating-shape shape-5"></div>
+  </div>
+
+  <div class="org-container">
+    <div class="org-card">
+      <div class="org-header">
+        <div class="brand-logo">
+          <svg viewBox="0 0 40 40" fill="none">
+            <rect x="4" y="12" width="22" height="16" rx="3" fill="url(#orgGrad)" />
+            <polygon points="28,15 36,11 36,29 28,25" fill="url(#orgGrad)" opacity="0.8" />
+            <circle cx="15" cy="20" r="2.5" fill="#fff" opacity="0.9" />
+            <defs>
+              <linearGradient id="orgGrad" x1="0" y1="0" x2="40" y2="40">
+                <stop offset="0%" stop-color="#818cf8" />
+                <stop offset="100%" stop-color="#c084fc" />
+              </linearGradient>
+            </defs>
+          </svg>
+        </div>
+        <h1 class="org-title">Register Your Organization</h1>
+        <p class="org-subtitle">
+          Step {{ currentStep }} of 3 &mdash; Set up your tenant workspace and first Admin account.
+        </p>
+        <div class="field-hint mt-2" *ngIf="selectedPlanCode">
+          Selected Plan: <span class="code-pill">{{ selectedPlanCode }} ({{ selectedBillingCycle }})</span>
+        </div>
+      </div>
+
+      <!-- Wizard Stepper -->
+      <div class="wizard-stepper" role="tablist" aria-label="Organization registration steps">
+        <button
+          *ngFor="let step of steps"
+          type="button"
+          class="stepper-item"
+          [class.active]="currentStep === step.id"
+          [class.completed]="currentStep > step.id"
+          (click)="goToStep(step.id)"
+        >
+          <span class="stepper-circle">
+            <i *ngIf="currentStep > step.id" class="fas fa-check"></i>
+            <span *ngIf="currentStep <= step.id">{{ step.id }}</span>
+          </span>
+          <span class="stepper-text">
+            <strong>{{ step.label }}</strong>
+            <small>{{ step.caption }}</small>
+          </span>
+        </button>
+      </div>
+
+      <form [formGroup]="orgForm" (ngSubmit)="submitOrganization()" class="org-form">
+        <!-- STEP 1: ORGANIZATION IDENTITY -->
+        <div class="form-section" *ngIf="currentStep === 1">
+          <div class="section-heading">
+            <span class="step-badge"><i class="fas fa-building"></i></span>
+            <div>
+              <h2>Organization Information</h2>
+              <p>Essential details to initialize your tenant workspace</p>
+            </div>
+          </div>
+
+          <div class="field-grid">
+            <div class="form-group">
+              <label for="org-name">Organization Name <span class="req">*</span></label>
+              <div class="input-wrapper">
+                <i class="fas fa-building input-icon"></i>
+                <input
+                  id="org-name"
+                  type="text"
+                  autocomplete="organization"
+                  placeholder="BottomHalf Technologies"
+                  class="form-control-dark"
+                  formControlName="organizationName"
+                  (input)="onOrganizationNameInput()"
+                  [ngClass]="{ 'is-invalid': isStepAttempted(1) && orgForm.get('organizationName')?.invalid }"
+                />
+              </div>
+              <div class="error-msg" *ngIf="isStepAttempted(1) && orgForm.get('organizationName')?.hasError('required')">
+                Organization Name is required
+              </div>
+              <div class="error-msg" *ngIf="isStepAttempted(1) && orgForm.get('organizationName')?.hasError('minlength')">
+                Organization Name must be at least 2 characters
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label for="org-code">Organization Code <span class="req">*</span></label>
+              <div class="input-wrapper">
+                <i class="fas fa-hashtag input-icon"></i>
+                <input
+                  id="org-code"
+                  type="text"
+                  placeholder="BOT"
+                  class="form-control-dark code-input"
+                  formControlName="organizationCode"
+                  (input)="onOrganizationCodeInput()"
+                  [ngClass]="{ 'is-invalid': isStepAttempted(1) && orgForm.get('organizationCode')?.invalid }"
+                />
+              </div>
+              <div class="field-hint">
+                Preview Employee ID: <strong>{{ sampleEmployeeCode }}</strong>
+              </div>
+              <div class="error-msg" *ngIf="isStepAttempted(1) && orgForm.get('organizationCode')?.hasError('required')">
+                Organization Code is required
+              </div>
+              <div
+                class="error-msg"
+                *ngIf="
+                  isStepAttempted(1) &&
+                  (orgForm.get('organizationCode')?.hasError('minlength') ||
+                    orgForm.get('organizationCode')?.hasError('pattern'))
+                "
+              >
+                Use 2-20 uppercase letters or numbers only
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label for="org-type">Organization Type</label>
+              <div class="input-wrapper">
+                <i class="fas fa-sitemap input-icon"></i>
+                <select id="org-type" class="form-control-dark select-dark" formControlName="organizationType">
+                  <option *ngFor="let type of organizationTypes" [value]="type">{{ type.replace('_', ' ') }}</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label for="org-industry">Industry</label>
+              <div class="input-wrapper">
+                <i class="fas fa-briefcase input-icon"></i>
+                <select id="org-industry" class="form-control-dark select-dark" formControlName="industry">
+                  <option *ngFor="let ind of industries" [value]="ind">{{ ind }}</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label for="org-email">Company Email <small class="opt-tag">(Optional)</small></label>
+              <div class="input-wrapper">
+                <i class="fas fa-envelope input-icon"></i>
+                <input
+                  id="org-email"
+                  type="email"
+                  placeholder="contact@company.com"
+                  class="form-control-dark"
+                  formControlName="orgEmail"
+                  [ngClass]="{ 'is-invalid': isStepAttempted(1) && orgForm.get('orgEmail')?.invalid }"
+                />
+              </div>
+              <div class="error-msg" *ngIf="isStepAttempted(1) && orgForm.get('orgEmail')?.hasError('email')">
+                Please enter a valid company email
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label for="org-website">Website <small class="opt-tag">(Optional)</small></label>
+              <div class="input-wrapper">
+                <i class="fas fa-link input-icon"></i>
+                <input
+                  id="org-website"
+                  type="url"
+                  placeholder="https://company.com"
+                  class="form-control-dark"
+                  formControlName="website"
+                />
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label for="org-country-code">Country Code &amp; Phone <small class="opt-tag">(Optional)</small></label>
+              <div class="phone-split">
+                <input
+                  id="org-country-code"
+                  type="text"
+                  placeholder="+91"
+                  class="form-control-dark country-code-input"
+                  formControlName="countryCode"
+                />
+                <input
+                  id="org-phone"
+                  type="tel"
+                  placeholder="Company phone"
+                  class="form-control-dark phone-number-input"
+                  formControlName="phoneNumber"
+                />
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label for="org-language">Default Language <span class="req">*</span></label>
+              <div class="input-wrapper">
+                <i class="fas fa-language input-icon"></i>
+                <select id="org-language" class="form-control-dark select-dark" formControlName="defaultLanguage">
+                  <option *ngFor="let lang of languages" [value]="lang.value">{{ lang.label }}</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="form-group col-span-2">
+              <label for="org-timezone">Primary Timezone <span class="req">*</span></label>
+              <div class="input-wrapper">
+                <i class="fas fa-globe input-icon"></i>
+                <select id="org-timezone" class="form-control-dark select-dark" formControlName="timezone">
+                  <option *ngFor="let tz of timezones" [value]="tz.value">{{ tz.label }}</option>
+                </select>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- STEP 2: ADMIN PROFILE -->
+        <div class="form-section" *ngIf="currentStep === 2">
+          <div class="section-heading">
+            <span class="step-badge"><i class="fas fa-user-tie"></i></span>
+            <div>
+              <h2>Organization Admin Details</h2>
+              <p>Primary administrator account (`admin` object in payload)</p>
+            </div>
+          </div>
+
+          <div class="field-grid">
+            <div class="form-group">
+              <label for="admin-first-name">Admin First Name <span class="req">*</span></label>
+              <div class="input-wrapper">
+                <i class="fas fa-user input-icon"></i>
+                <input
+                  id="admin-first-name"
+                  type="text"
+                  autocomplete="given-name"
+                  placeholder="John"
+                  class="form-control-dark"
+                  formControlName="firstName"
+                  (input)="onAdminNameOrEmailInput()"
+                  [ngClass]="{ 'is-invalid': isStepAttempted(2) && orgForm.get('firstName')?.invalid }"
+                />
+              </div>
+              <div class="error-msg" *ngIf="isStepAttempted(2) && orgForm.get('firstName')?.hasError('required')">
+                First Name is required
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label for="admin-last-name">Admin Last Name <span class="req">*</span></label>
+              <div class="input-wrapper">
+                <i class="fas fa-user input-icon"></i>
+                <input
+                  id="admin-last-name"
+                  type="text"
+                  autocomplete="family-name"
+                  placeholder="Doe"
+                  class="form-control-dark"
+                  formControlName="lastName"
+                  (input)="onAdminNameOrEmailInput()"
+                  [ngClass]="{ 'is-invalid': isStepAttempted(2) && orgForm.get('lastName')?.invalid }"
+                />
+              </div>
+              <div class="error-msg" *ngIf="isStepAttempted(2) && orgForm.get('lastName')?.hasError('required')">
+                Last Name is required
+              </div>
+            </div>
+
+            <div class="form-group col-span-2">
+              <label for="admin-email">Work Email Address <span class="req">*</span></label>
+              <div class="input-wrapper">
+                <i class="fas fa-envelope input-icon"></i>
+                <input
+                  id="admin-email"
+                  type="email"
+                  autocomplete="email"
+                  placeholder="admin@company.com"
+                  class="form-control-dark"
+                  formControlName="email"
+                  [ngClass]="{ 'is-invalid': isStepAttempted(2) && orgForm.get('email')?.invalid }"
+                />
+              </div>
+              <div class="error-msg" *ngIf="isStepAttempted(2) && orgForm.get('email')?.hasError('required')">
+                Admin Email is required
+              </div>
+              <div class="error-msg" *ngIf="isStepAttempted(2) && orgForm.get('email')?.hasError('email')">
+                Please enter a valid email address
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label for="admin-mobile">Mobile Number <span class="req">*</span></label>
+              <div class="input-wrapper">
+                <i class="fas fa-phone input-icon"></i>
+                <input
+                  id="admin-mobile"
+                  type="tel"
+                  autocomplete="tel"
+                  placeholder="+91 9876543210"
+                  class="form-control-dark"
+                  formControlName="mobile"
+                  [ngClass]="{ 'is-invalid': isStepAttempted(2) && orgForm.get('mobile')?.invalid }"
+                />
+              </div>
+              <div class="error-msg" *ngIf="isStepAttempted(2) && orgForm.get('mobile')?.hasError('required')">
+                Mobile number is required
+              </div>
+              <div class="error-msg" *ngIf="isStepAttempted(2) && orgForm.get('mobile')?.hasError('pattern')">
+                Please enter a valid mobile number (7-20 digits)
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label for="admin-username">Username <small class="opt-tag">(Optional)</small></label>
+              <div class="input-wrapper">
+                <i class="fas fa-at input-icon"></i>
+                <input
+                  id="admin-username"
+                  type="text"
+                  autocomplete="username"
+                  placeholder="john.doe"
+                  class="form-control-dark"
+                  formControlName="username"
+                  (input)="onUsernameInput()"
+                />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- STEP 3: SECURITY & OPTIONAL COMPANY DETAILS -->
+        <div class="form-section" *ngIf="currentStep === 3">
+          <div class="section-heading">
+            <span class="step-badge"><i class="fas fa-shield-alt"></i></span>
+            <div>
+              <h2>Security &amp; Workspace Summary</h2>
+              <p>Create Admin password and optionally add legal/billing details</p>
+            </div>
+          </div>
+
+          <div class="summary-strip">
+            <div class="summary-item">
+              <span class="summary-label">Organization</span>
+              <span class="summary-val">
+                {{ orgForm.get('organizationName')?.value || '—' }}
+                <span class="code-pill">{{ orgForm.get('organizationCode')?.value || 'ORG' }}</span>
+              </span>
+            </div>
+            <div class="summary-item">
+              <span class="summary-label">Admin &amp; ID</span>
+              <span class="summary-val">
+                {{ adminFullNamePreview }} ({{ orgForm.get('email')?.value || '—' }}) &middot; {{ sampleEmployeeCode }}
+              </span>
+            </div>
+          </div>
+
+          <div class="field-grid">
+            <div class="form-group">
+              <label for="admin-password">Admin Password <span class="req">*</span></label>
+              <div class="input-wrapper">
+                <i class="fas fa-lock input-icon"></i>
+                <input
+                  id="admin-password"
+                  [type]="showPassword ? 'text' : 'password'"
+                  autocomplete="new-password"
+                  placeholder="Min. 8 characters"
+                  class="form-control-dark has-trailing-btn"
+                  formControlName="password"
+                  [ngClass]="{ 'is-invalid': isStepAttempted(3) && orgForm.get('password')?.invalid }"
+                />
+                <button
+                  type="button"
+                  class="toggle-password-btn"
+                  (click)="showPassword = !showPassword"
+                  [attr.aria-label]="showPassword ? 'Hide password' : 'Show password'"
+                >
+                  <i class="fas" [ngClass]="showPassword ? 'fa-eye-slash' : 'fa-eye'"></i>
+                </button>
+              </div>
+              <div class="error-msg" *ngIf="isStepAttempted(3) && orgForm.get('password')?.hasError('required')">
+                Password is required
+              </div>
+              <div class="error-msg" *ngIf="isStepAttempted(3) && orgForm.get('password')?.hasError('minlength')">
+                Password must be at least 8 characters
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label for="admin-confirm-password">Confirm Password <span class="req">*</span></label>
+              <div class="input-wrapper">
+                <i class="fas fa-shield-alt input-icon"></i>
+                <input
+                  id="admin-confirm-password"
+                  [type]="showConfirmPassword ? 'text' : 'password'"
+                  autocomplete="new-password"
+                  placeholder="Re-enter password"
+                  class="form-control-dark has-trailing-btn"
+                  formControlName="confirmPassword"
+                  [ngClass]="{
+                    'is-invalid':
+                      isStepAttempted(3) &&
+                      (orgForm.get('confirmPassword')?.invalid || orgForm.hasError('passwordMismatch'))
+                  }"
+                />
+                <button
+                  type="button"
+                  class="toggle-password-btn"
+                  (click)="showConfirmPassword = !showConfirmPassword"
+                  [attr.aria-label]="showConfirmPassword ? 'Hide confirm password' : 'Show confirm password'"
+                >
+                  <i class="fas" [ngClass]="showConfirmPassword ? 'fa-eye-slash' : 'fa-eye'"></i>
+                </button>
+              </div>
+              <div class="error-msg" *ngIf="isStepAttempted(3) && orgForm.get('confirmPassword')?.hasError('required')">
+                Please confirm your password
+              </div>
+              <div
+                class="error-msg"
+                *ngIf="
+                  isStepAttempted(3) &&
+                  !orgForm.get('confirmPassword')?.hasError('required') &&
+                  orgForm.hasError('passwordMismatch')
+                "
+              >
+                Passwords do not match
+              </div>
+            </div>
+          </div>
+
+          <!-- Optional OrganizationDetailsRequest Toggle -->
+          <div class="optional-details-wrap">
+            <button
+              type="button"
+              class="btn-optional-toggle"
+              (click)="showOptionalDetails = !showOptionalDetails"
+            >
+              <span>
+                <i class="fas fa-file-invoice"></i>
+                Add Legal, Tax &amp; Address Details (Optional &mdash; can update later)
+              </span>
+              <i class="fas" [ngClass]="showOptionalDetails ? 'fa-chevron-up' : 'fa-chevron-down'"></i>
+            </button>
+
+            <div class="optional-details-grid" *ngIf="showOptionalDetails">
+              <div class="field-grid">
+                <div class="form-group col-span-2">
+                  <label for="det-legal-name">Legal Name</label>
+                  <input id="det-legal-name" type="text" placeholder="Registered legal entity name" class="form-control-dark compact-input" formControlName="legalName" />
+                </div>
+                <div class="form-group">
+                  <label for="det-gst">GST Number</label>
+                  <input id="det-gst" type="text" placeholder="22AAAAA0000A1Z5" class="form-control-dark compact-input" formControlName="gstNumber" />
+                </div>
+                <div class="form-group">
+                  <label for="det-reg">Registration No.</label>
+                  <input id="det-reg" type="text" placeholder="CIN / Reg No." class="form-control-dark compact-input" formControlName="registrationNumber" />
+                </div>
+                <div class="form-group">
+                  <label for="det-billing-email">Billing Email</label>
+                  <input id="det-billing-email" type="email" placeholder="billing@company.com" class="form-control-dark compact-input" formControlName="billingEmail" />
+                  <div class="error-msg" *ngIf="isStepAttempted(3) && orgForm.get('billingEmail')?.hasError('email')">Invalid email</div>
+                </div>
+                <div class="form-group">
+                  <label for="det-support-email">Support Email</label>
+                  <input id="det-support-email" type="email" placeholder="support@company.com" class="form-control-dark compact-input" formControlName="supportEmail" />
+                  <div class="error-msg" *ngIf="isStepAttempted(3) && orgForm.get('supportEmail')?.hasError('email')">Invalid email</div>
+                </div>
+                <div class="form-group col-span-2">
+                  <label for="det-addr1">Address Line 1</label>
+                  <input id="det-addr1" type="text" placeholder="Street / Building" class="form-control-dark compact-input" formControlName="addressLine1" />
+                </div>
+                <div class="form-group">
+                  <label for="det-city">City</label>
+                  <input id="det-city" type="text" placeholder="Bengaluru" class="form-control-dark compact-input" formControlName="city" />
+                </div>
+                <div class="form-group">
+                  <label for="det-state">State</label>
+                  <input id="det-state" type="text" placeholder="Karnataka" class="form-control-dark compact-input" formControlName="state" />
+                </div>
+                <div class="form-group">
+                  <label for="det-postal">Postal Code</label>
+                  <input id="det-postal" type="text" placeholder="560001" class="form-control-dark compact-input" formControlName="postalCode" />
+                </div>
+                <div class="form-group">
+                  <label for="det-country">Country</label>
+                  <input id="det-country" type="text" placeholder="India" class="form-control-dark compact-input" formControlName="country" />
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="onboarding-note">
+            <i class="fas fa-circle-info"></i>
+            <span>
+              You can complete or update full organization details, billing settings, departments, and employee ID rules anytime after signing in as Admin.
+            </span>
+          </div>
+        </div>
+
+        <!-- Step Navigation Actions -->
+        <div class="wizard-actions">
+          <button
+            *ngIf="currentStep > 1"
+            type="button"
+            class="btn-org-secondary"
+            [disabled]="isLoading"
+            (click)="prevStep()"
+          >
+            <i class="fas fa-arrow-left"></i>
+            <span>Previous</span>
+          </button>
+
+          <button
+            *ngIf="currentStep < 3"
+            type="button"
+            class="btn-org-primary"
+            (click)="nextStep()"
+          >
+            <span>Continue</span>
+            <i class="fas fa-arrow-right"></i>
+          </button>
+
+          <button
+            *ngIf="currentStep === 3"
+            type="submit"
+            class="btn-org-primary"
+            [disabled]="isLoading"
+          >
+            <span *ngIf="!isLoading">
+              <i class="fas fa-rocket me-2"></i>Create Organization &amp; Admin
+            </span>
+            <span *ngIf="isLoading">
+              <i class="fas fa-spinner fa-spin me-2"></i>Creating workspace...
+            </span>
+          </button>
+        </div>
+      </form>
+
+      <div class="org-footer">
+        <p>Already have an organization workspace? <a routerLink="/login">Sign in</a></p>
+        <p class="secondary-link">Joining as an individual user? <a routerLink="/register">Register User</a></p>
+      </div>
+    </div>
+  </div>
+
+  <app-message-dialog
+    [open]="dialogOpen"
+    [type]="dialogType"
+    [title]="dialogTitle"
+    [message]="dialogMessage"
+    confirmText="OK"
+    (confirmed)="onDialogConfirm()"
+  ></app-message-dialog>
+</div>

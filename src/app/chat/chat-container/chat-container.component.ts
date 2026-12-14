@@ -1168,8 +1168,9 @@ export class ChatContainerComponent implements AfterViewChecked {
         try {
             const res: ResponseModel = await this.chatService.deleteChat(targetId, true);
             if (res && res.isSuccess) {
-                // Remove from conversation list
+                // Remove from conversation list and IndexedDB cache immediately
                 this.chatService.meetingRooms.update((rooms) => rooms.filter((r) => r.id !== targetId));
+                await this.chatService.removeConversationFromCache(targetId);
 
                 // Clear current active conversation & messages
                 this.ws.currentConversation.set(null as any);
@@ -1183,8 +1184,8 @@ export class ChatContainerComponent implements AfterViewChecked {
                     this.backToList.emit();
                 }
 
-                // Sync rooms with socket
-                this.ws.getInitUser();
+                // Run two-step sync (IndexedDB first, then background init_userlist)
+                await this.chatService.getMeetingRooms();
             } else {
                 alert(res?.message || 'Failed to delete conversation.');
             }

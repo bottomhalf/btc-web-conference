@@ -47,6 +47,10 @@ export class RegisterComponent implements OnInit {
     this.nav.navigate('login', null);
   }
 
+  goToOrganizationRegister(): void {
+    this.router.navigate(['/register-organization']);
+  }
+
   onDialogConfirm(): void {
     const shouldRedirect = this.redirectHomeOnConfirm;
     this.dialogOpen = false;

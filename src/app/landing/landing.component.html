@@ -37,16 +37,19 @@
       <div class="nav-links" [class.mobile-open]="isMobileMenuOpen">
         <a class="nav-link" (click)="scrollToSection('about-us')">About</a>
         <a class="nav-link" (click)="scrollToSection('features')">Features</a>
+        <a class="nav-link" (click)="scrollToSection('pricing')">Pricing</a>
         <a class="nav-link" (click)="scrollToSection('leadership')">Leadership</a>
         <a class="nav-link" (click)="scrollToSection('contact-us')">Contact</a>
         <div class="nav-cta-group mobile-only">
           <button class="btn-nav-outline" (click)="navigateToLogin()">Sign In</button>
+          <button class="btn-nav-outline" (click)="navigateToOrganizationRegister()">Register Org</button>
           <button class="btn-nav-solid" (click)="navigateToRegister()">Get Started Free</button>
         </div>
       </div>
 
       <div class="nav-cta-group desktop-only">
         <button class="btn-nav-outline" id="nav-login-btn" (click)="navigateToLogin()">Sign In</button>
+        <button class="btn-nav-outline" id="nav-org-register-btn" (click)="navigateToOrganizationRegister()">Register Organization</button>
         <button class="btn-nav-solid" id="nav-register-btn" (click)="navigateToRegister()">Get Started Free</button>
       </div>
 
@@ -85,6 +88,10 @@
         <button class="btn-primary" id="hero-get-started-btn" (click)="navigateToRegister()">
           <span>Start Free</span>
           <i class="fas fa-arrow-right"></i>
+        </button>
+        <button class="btn-ghost" id="hero-org-register-btn" (click)="navigateToOrganizationRegister()">
+          <i class="fas fa-building"></i>
+          <span>Register Organization</span>
         </button>
         <button class="btn-ghost" (click)="scrollToSection('features')">
           <i class="fas fa-play-circle"></i>
@@ -430,6 +437,98 @@
     </div>
   </section>
 
+  <!-- ======== SUBSCRIPTION PLANS / PRICING ======== -->
+  <section class="pricing-section" id="pricing">
+    <div class="section-container">
+      <div class="section-header reveal">
+        <span class="section-tag">Subscription Plans</span>
+        <h2 class="section-title">
+          Flexible Plans for Every<br />
+          <span class="gradient-text">Organization Size</span>
+        </h2>
+        <p class="section-desc">
+          Start with a free organization trial. Upgrade seats, meeting limits, storage, and enterprise security controls anytime.
+        </p>
+
+        <div class="billing-toggle" role="group" aria-label="Billing cycle toggle">
+          <button
+            type="button"
+            class="billing-btn"
+            [class.active]="billingCycle === 'MONTHLY'"
+            (click)="setBillingCycle('MONTHLY')"
+          >
+            Monthly
+          </button>
+          <button
+            type="button"
+            class="billing-btn"
+            [class.active]="billingCycle === 'YEARLY'"
+            (click)="setBillingCycle('YEARLY')"
+          >
+            Yearly <span class="save-badge">Save 20%</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="pricing-grid">
+        <div
+          class="pricing-card reveal"
+          *ngFor="let plan of subscriptionPlans"
+          [class.popular]="plan.popular"
+        >
+          <div class="popular-badge" *ngIf="plan.popular">
+            <i class="fas fa-star"></i> MOST POPULAR
+          </div>
+
+          <div class="plan-top">
+            <div class="plan-code-row">
+              <h3>{{ plan.planName }}</h3>
+              <span class="plan-trial-pill">{{ plan.trialDays }}-day trial</span>
+            </div>
+            <p class="plan-tagline">{{ plan.tagline }}</p>
+
+            <div class="plan-price">
+              <span class="price-currency">{{ plan.currencySymbol }}</span>
+              <span class="price-amount">
+                {{ (billingCycle === 'YEARLY' ? plan.yearlyPrice : plan.monthlyPrice) | number }}
+              </span>
+              <span class="price-period" *ngIf="plan.monthlyPrice > 0">
+                / month <small *ngIf="billingCycle === 'YEARLY'">billed yearly</small>
+              </span>
+              <span class="price-period" *ngIf="plan.monthlyPrice === 0">
+                / forever free starter
+              </span>
+            </div>
+          </div>
+
+          <div class="plan-limits">
+            <div class="limit-row" *ngFor="let lim of plan.limits">
+              <span class="limit-label">{{ lim.label }}</span>
+              <strong class="limit-value">{{ lim.value }}</strong>
+            </div>
+          </div>
+
+          <ul class="plan-features">
+            <li *ngFor="let feat of plan.features">
+              <i class="fas fa-check-circle"></i>
+              <span>{{ feat }}</span>
+            </li>
+          </ul>
+
+          <button
+            type="button"
+            class="btn-plan"
+            [class.btn-plan-primary]="plan.popular"
+            (click)="selectSubscriptionPlan(plan.planCode)"
+          >
+            <span>{{ plan.ctaLabel }}</span>
+            <i class="fas fa-arrow-right"></i>
+          </button>
+        </div>
+      </div>
+    </div>
+  </section>
+
   <!-- ======== CTA BANNER ======== -->
   <section class="cta-banner">
     <div class="cta-bg-effects">
@@ -600,7 +699,10 @@
           <a (click)="scrollToSection('features')">
             Features
           </a>
-          <a routerLink="/pricing">
+          <a routerLink="/register-organization">
+            Register Organization
+          </a>
+          <a (click)="scrollToSection('pricing')">
             Pricing
           </a>
           <a routerLink="/security">

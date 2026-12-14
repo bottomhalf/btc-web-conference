@@ -29,6 +29,83 @@ export class LandingComponent implements OnInit, AfterViewInit, OnDestroy {
   showAiResponse = false;
 
   // Stats counter
+  billingCycle: 'MONTHLY' | 'YEARLY' = 'MONTHLY';
+
+  readonly subscriptionPlans = [
+    {
+      planCode: 'STARTER',
+      planName: 'Starter',
+      tagline: 'For small teams getting started with Confeet.',
+      monthlyPrice: 0,
+      yearlyPrice: 0,
+      currencySymbol: '₹',
+      trialDays: 14,
+      popular: false,
+      ctaLabel: 'Start Free Workspace',
+      limits: [
+        { label: 'Max Users', value: '15 users' },
+        { label: 'Participants / Meeting', value: 'Up to 25' },
+        { label: 'Max Duration', value: '60 mins' },
+        { label: 'Concurrent Meetings', value: '2 rooms' },
+        { label: 'Recording Storage', value: '5 GB (30-day retention)' },
+      ],
+      features: [
+        'HD video, audio & screen sharing',
+        'Persistent group chat & file sharing',
+        'Personal & shared meeting calendar',
+        'Organization employee ID generator',
+      ],
+    },
+    {
+      planCode: 'GROWTH',
+      planName: 'Growth',
+      tagline: 'Built for growing companies needing control & AI.',
+      monthlyPrice: 1499,
+      yearlyPrice: 1199,
+      currencySymbol: '₹',
+      trialDays: 14,
+      popular: true,
+      ctaLabel: 'Start 14-Day Free Trial',
+      limits: [
+        { label: 'Max Users', value: '100 users' },
+        { label: 'Participants / Meeting', value: 'Up to 100' },
+        { label: 'Max Duration', value: '240 mins' },
+        { label: 'Concurrent Meetings', value: '10 rooms' },
+        { label: 'Recording Storage', value: '100 GB (90-day retention)' },
+      ],
+      features: [
+        'Everything in Starter, plus Cloud Recording',
+        'Waiting room & guest access links',
+        'Department hierarchy & custom RBAC roles',
+        'RAG AI Assistant & meeting attendance logs',
+      ],
+    },
+    {
+      planCode: 'ENTERPRISE',
+      planName: 'Enterprise',
+      tagline: 'Advanced security, SSO & custom scale.',
+      monthlyPrice: 4999,
+      yearlyPrice: 3999,
+      currencySymbol: '₹',
+      trialDays: 30,
+      popular: false,
+      ctaLabel: 'Choose Enterprise',
+      limits: [
+        { label: 'Max Users', value: 'Unlimited' },
+        { label: 'Participants / Meeting', value: 'Up to 500' },
+        { label: 'Max Duration', value: 'Unlimited' },
+        { label: 'Concurrent Meetings', value: '50+ rooms' },
+        { label: 'Recording Storage', value: '1 TB+ (Custom retention)' },
+      ],
+      features: [
+        'Verified custom domains & SAML / OIDC SSO',
+        'MFA enforcement & IP allowlist controls',
+        'Custom branding, API keys & audit logs',
+        'Dedicated onboarding & priority SLA',
+      ],
+    },
+  ];
+
   stats: Array<{
     value: number | string;
     target?: number;
@@ -98,6 +175,22 @@ export class LandingComponent implements OnInit, AfterViewInit, OnDestroy {
   navigateToRegister(): void {
     // For now, navigate to register. Registration can be added later.
     this.router.navigate(['/register']);
+  }
+
+  navigateToOrganizationRegister(): void {
+    this.isMobileMenuOpen = false;
+    this.router.navigate(['/register-organization']);
+  }
+
+  setBillingCycle(cycle: 'MONTHLY' | 'YEARLY'): void {
+    this.billingCycle = cycle;
+  }
+
+  selectSubscriptionPlan(planCode: string): void {
+    this.isMobileMenuOpen = false;
+    this.router.navigate(['/register-organization'], {
+      queryParams: { plan: planCode, cycle: this.billingCycle },
+    });
   }
 
   navigateToLeadership(role: string): void {

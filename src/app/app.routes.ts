@@ -50,6 +50,14 @@ export const routes: Routes = [
     canActivate: [guestGuard],
   },
   {
+    path: 'register-organization',
+    loadComponent: () =>
+      import('./organization-register/organization-register.component').then(
+        c => c.OrganizationRegisterComponent
+      ),
+    canActivate: [guestGuard],
+  },
+  {
     path: 'btc',
     loadComponent: () =>
       import('./layout/layout.component').then(c => c.LayoutComponent),
