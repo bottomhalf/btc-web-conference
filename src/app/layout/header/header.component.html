@@ -57,7 +57,7 @@
         [ngStyle]="{ 'top': popoverTop + 'px', 'left': popoverLeft + 'px' }">
 
         <!-- User snapshot -->
-        <div class="sp-header">
+        <div class="sp-header sp-header-clickable" (click)="openMyProfile()" title="View & manage my profile" role="button" tabindex="0">
             <div class="sp-avatar"
                 [ngStyle]="{ 'background-color': getColorFromName(user?.firstName || '', user?.lastName || '') }">
                 {{ getUserInitiaLetter(user?.firstName || '', user?.lastName || '') }}
@@ -66,6 +66,7 @@
             <div class="sp-user-info">
                 <div class="sp-name">{{ user?.firstName }} {{ user?.lastName }}</div>
                 <div class="sp-status" [ngStyle]="{ 'color': getStatusColor() }">{{ getStatusLabel() }}</div>
+                <div class="sp-profile-link">View &amp; Manage Profile &rarr;</div>
             </div>
         </div>
 
