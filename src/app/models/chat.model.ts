@@ -44,6 +44,37 @@ export interface ConversationSettings {
   adminOnlyPost: boolean;
 }
 
+export interface GroupPermissionsConfig {
+  canCreateMeeting: boolean;
+  canManageMeeting: boolean;
+  canRecordMeeting: boolean;
+  canViewRecording: boolean;
+  canDownloadRecording: boolean;
+  canInviteMembers: boolean;
+  canEditDetails: boolean;
+  canDeleteOwnMessages: boolean;
+}
+
+export interface GroupPolicyConfig {
+  defaultMeetingVisibility: 'ORGANIZATION' | 'PRIVATE' | 'PUBLIC';
+  allowExternalParticipants: boolean;
+  allowGuestAccess: boolean;
+  requireAuthentication: boolean;
+  waitingRoomEnabled: boolean;
+  recordingAllowed: boolean;
+  recordingRequiresAdmin: boolean;
+  screenSharingAllowed: boolean;
+  chatEnabled: boolean;
+  privateChatEnabled: boolean;
+  allowParticipantUnmute: boolean;
+  allowParticipantVideo: boolean;
+  allowMeetingTranscription: boolean;
+  enforceMfa: boolean;
+  maxParticipants: number;
+  maxMeetingDurationMinutes: number;
+  defaultRecordingRetentionDays: number;
+}
+
 export interface Conversation {
   id: string;
   avatar: string;
@@ -56,6 +87,12 @@ export interface Conversation {
   participantIds: string[] | null;
   participants: Participant[] | null;
   isNewId?: boolean;
+  organizationId?: number | null;
+  departmentName?: string;
+  visibility?: 'ORGANIZATION' | 'PRIVATE' | 'PUBLIC';
+  settings?: ConversationSettings;
+  permissions?: GroupPermissionsConfig;
+  policy?: GroupPolicyConfig;
 
   // Backward compatibility fields for legacy components
   conversationId?: string | null;

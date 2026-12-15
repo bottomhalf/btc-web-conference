@@ -83,7 +83,7 @@ export class RegisterComponent implements OnInit {
       email: (raw.email || '').trim(),
     };
 
-    this.httpService.post("users/register", user, { maxRetries: 0, timeoutMs: 60000 }).then((res: any) => {
+    this.httpService.post("user/register", user, { maxRetries: 0, timeoutMs: 60000 }).then((res: any) => {
       this.isLoading = false;
       const isOk =
         res?.isSuccess === true ||

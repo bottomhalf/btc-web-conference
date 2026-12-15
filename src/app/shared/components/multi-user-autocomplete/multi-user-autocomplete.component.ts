@@ -1,4 +1,17 @@
-import { Component, EventEmitter, Input, Output, ElementRef, ViewChild } from '@angular/core';
+import {
+  Component,
+  EventEmitter,
+  Input,
+  Output,
+  ElementRef,
+  ViewChild,
+  ViewChildren,
+  QueryList,
+  HostListener,
+  OnChanges,
+  SimpleChanges,
+  ChangeDetectorRef
+} from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { SearchResult } from '../../../models/search.model';
@@ -10,7 +23,7 @@ import { SearchResult } from '../../../models/search.model';
   templateUrl: './multi-user-autocomplete.component.html',
   styleUrl: './multi-user-autocomplete.component.css'
 })
-export class MultiUserAutocompleteComponent {
+export class MultiUserAutocompleteComponent implements OnChanges {
   @Input() placeholder: string = 'Search users by name or email...';
   @Input() selectedUsers: SearchResult[] = [];
   @Input() searchResults: SearchResult[] = [];
@@ -21,11 +34,41 @@ export class MultiUserAutocompleteComponent {
   @Output() selectedUsersChange = new EventEmitter<SearchResult[]>();
 
   @ViewChild('searchInput') searchInput!: ElementRef<HTMLInputElement>;
+  @ViewChild('dropdownContainer') dropdownContainer?: ElementRef<HTMLElement>;
+  @ViewChildren('dropdownItem') dropdownItems!: QueryList<ElementRef<HTMLElement>>;
 
   query: string = '';
   isOpen: boolean = false;
   selectedIndex: number = -1;
   isFocused: boolean = false;
+
+  constructor(
+    private elementRef: ElementRef<HTMLElement>,
+    private cdr: ChangeDetectorRef
+  ) {}
+
+  ngOnChanges(changes: SimpleChanges): void {
+    if (changes['searchResults']) {
+      const total = this.filteredResults.length;
+      if (total === 0) {
+        this.selectedIndex = -1;
+      } else if (this.selectedIndex < 0 || this.selectedIndex >= total) {
+        this.selectedIndex = 0;
+      }
+      this.scrollActiveItemIntoView();
+    }
+  }
+
+  @HostListener('document:mousedown', ['$event'])
+  onDocumentMouseDown(event: MouseEvent): void {
+    if (!this.isOpen) return;
+    const target = event.target as Node | null;
+    if (target && !this.elementRef.nativeElement.contains(target)) {
+      this.isOpen = false;
+      this.isFocused = false;
+      this.selectedIndex = -1;
+    }
+  }
 
   // Predefined soft color palette matching Google Meet/Teams
   readonly colors = [
@@ -87,27 +130,26 @@ export class MultiUserAutocompleteComponent {
   }
 
   onInput(): void {
-    this.selectedIndex = -1;
+    this.selectedIndex = this.filteredResults.length > 0 ? 0 : -1;
     this.isOpen = true;
     this.searchChange.emit(this.query);
   }
 
   onFocus(): void {
     this.isFocused = true;
-    if (this.query.trim().length >= 1 || this.filteredResults.length > 0) {
-      this.isOpen = true;
+    this.isOpen = true;
+    if (this.filteredResults.length > 0 && this.selectedIndex < 0) {
+      this.selectedIndex = 0;
     }
   }
 
   onBlur(): void {
+    // Keep dropdown open on blur; only close when clicking outside the component or pressing Escape
     this.isFocused = false;
-    // Delay closing dropdown so click events on dropdown items can execute safely
-    setTimeout(() => {
-      this.isOpen = false;
-    }, 200);
   }
 
   onContainerClick(): void {
+    this.isOpen = true;
     this.searchInput?.nativeElement?.focus();
   }
 
@@ -150,33 +192,90 @@ export class MultiUserAutocompleteComponent {
     }
   }
 
+  onOptionMouseMove(idx: number): void {
+    if (this.selectedIndex !== idx) {
+      this.selectedIndex = idx;
+      this.cdr.markForCheck();
+    }
+  }
+
+  @HostListener('document:keydown', ['$event'])
   onKeyDown(event: KeyboardEvent): void {
-    const total = this.filteredResults.length;
-    if (event.key === 'Backspace') {
+    const isInputFocused = document.activeElement === this.searchInput?.nativeElement;
+    if (event.key === 'Backspace' && isInputFocused) {
       this.removeLastUser(event);
       return;
     }
+
+    const total = this.filteredResults.length;
+    if (!this.isOpen && isInputFocused && total > 0 && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
+      this.isOpen = true;
+    }
     if (!this.isOpen || total === 0) return;
+
+    const target = event.target as HTMLElement | null;
+    if (
+      !isInputFocused &&
+      target &&
+      (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT') &&
+      !this.elementRef.nativeElement.contains(target)
+    ) {
+      return;
+    }
 
     switch (event.key) {
       case 'ArrowDown':
         event.preventDefault();
-        this.selectedIndex = (this.selectedIndex + 1) % total;
+        event.stopPropagation();
+        this.selectedIndex = this.selectedIndex < 0 ? 0 : (this.selectedIndex + 1) % total;
+        this.cdr.markForCheck();
+        this.scrollActiveItemIntoView();
         break;
       case 'ArrowUp':
         event.preventDefault();
-        this.selectedIndex = (this.selectedIndex - 1 + total) % total;
+        event.stopPropagation();
+        this.selectedIndex = this.selectedIndex <= 0 ? total - 1 : this.selectedIndex - 1;
+        this.cdr.markForCheck();
+        this.scrollActiveItemIntoView();
         break;
       case 'Enter':
         event.preventDefault();
+        event.stopPropagation();
         if (this.selectedIndex >= 0 && this.selectedIndex < total) {
           this.toggleSelection(this.filteredResults[this.selectedIndex]);
         }
         break;
       case 'Escape':
         event.preventDefault();
+        event.stopPropagation();
         this.isOpen = false;
+        this.isFocused = false;
+        this.selectedIndex = -1;
+        this.cdr.markForCheck();
         break;
     }
+  }
+
+  private scrollActiveItemIntoView(): void {
+    if (this.selectedIndex < 0) return;
+    setTimeout(() => {
+      const container = this.dropdownContainer?.nativeElement;
+      const itemEl = this.dropdownItems?.get(this.selectedIndex)?.nativeElement;
+      if (!itemEl) return;
+
+      if (container) {
+        const itemTop = itemEl.offsetTop;
+        const itemBottom = itemTop + itemEl.offsetHeight;
+        const viewTop = container.scrollTop;
+        const viewBottom = viewTop + container.clientHeight;
+        if (itemTop < viewTop) {
+          container.scrollTop = itemTop;
+        } else if (itemBottom > viewBottom) {
+          container.scrollTop = itemBottom - container.clientHeight;
+        }
+      } else {
+        itemEl.scrollIntoView({ block: 'nearest' });
+      }
+    });
   }
 }

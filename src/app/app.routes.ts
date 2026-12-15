@@ -90,6 +90,11 @@ export const routes: Routes = [
           import('./chat/chat.component').then(c => c.ChatComponent),
       },
       {
+        path: 'chat/create-group',
+        loadComponent: () =>
+          import('./chat/create-group/create-group.component').then(c => c.CreateGroupComponent),
+      },
+      {
         path: 'calendar',
         loadComponent: () =>
           import('./calendar/calendar.component').then(c => c.CalendarComponent),

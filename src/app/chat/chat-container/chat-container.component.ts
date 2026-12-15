@@ -25,6 +25,7 @@ import { SearchResult } from '../../models/search.model';
 import { ResponseModel, SessionUser } from '../../models/model';
 import { CallType } from '../../models/conference_call/call_model';
 import { ViewPortService } from '../../providers/services/view-port.service';
+import { NotificationService } from '../../notifications/services/notification.service';
 
 @Component({
     selector: 'app-chat-container',
@@ -46,6 +47,7 @@ export class ChatContainerComponent implements AfterViewChecked {
     private router = inject(Router);
     private initiateAudioCallService = inject(InitiateAudioCallService);
     private notifyGroupCreatedService = inject(NotifyGroupCreatedService);
+    private notificationService = inject(NotificationService);
     private httpClient = inject(HttpClient);
 
     // User data
@@ -1493,9 +1495,15 @@ export class ChatContainerComponent implements AfterViewChecked {
         }
 
         const conv = this.ws.currentConversation();
-        const recipient = conv.participants.find(x => x.userId != this.user.userId)
         const convId = conv && (conv.id || conv.conversationId) ? conv.id || conv.conversationId : '';
-        this.chatService.getMessages(convId || '', recipient.userId, this.pageIndex, 20, this.pageIndex > 1).then(() => {
+        const convType = (conv?.type || conv?.conversationType || 'DIRECT').toUpperCase();
+        if (conv?.isNewId && !convId && convType === 'GROUP') {
+            this.chatService.isMessagesLoading.set(false);
+            return;
+        }
+
+        const recipient = (conv.participants || []).find(x => x.userId != this.user.userId);
+        this.chatService.getMessages(convId || '', recipient?.userId || '', this.pageIndex, 20, this.pageIndex > 1).then(() => {
             this.pageIndex = this.pageIndex + 1;
             if (scrollToBottom) {
                 this.shouldScrollToBottom = true;
@@ -1513,24 +1521,95 @@ export class ChatContainerComponent implements AfterViewChecked {
         }
         const newIdFlag = currentConv.isNewId;
         if (newIdFlag) {
-            // call java to insert or create conversation channel
-            this.chatService.createConversation(this.currentUserId, currentConv).then((res: any) => {
-                console.log('channel created', res);
-                if (res?.isSuccess === false) {
-                    return;
-                }
-                const createdId = res?.responseBody?.id || res?.id || currentConv.id;
-                const updatedConv = {
-                    ...currentConv,
-                    ...(createdId ? { id: createdId, conversationId: createdId } : {}),
-                    isNewId: false
-                };
-                this.ws.currentConversation.set(updatedConv);
-                this.send(updatedConv);
-            });
+            const convType = (currentConv.type || currentConv.conversationType || 'DIRECT').toUpperCase();
+            switch (convType) {
+                case 'GROUP':
+                    this.createGroupConversationAndSend(currentConv);
+                    break;
+                case 'DIRECT':
+                default:
+                    this.createDirectConversationAndSend(currentConv);
+                    break;
+            }
         } else {
             this.send(currentConv);
         }
+    }
+
+    private createDirectConversationAndSend(currentConv: Conversation): void {
+        // Call backend to create 1:1 conversation channel on first message
+        this.chatService.createConversation(this.currentUserId, currentConv).then((res: any) => {
+            console.log('channel created', res);
+            if (res?.isSuccess === false) {
+                return;
+            }
+            const createdId = res?.responseBody?.id || res?.id || currentConv.id;
+            this.finalizeNewConversationAndSend(currentConv, createdId);
+        });
+    }
+
+    private createGroupConversationAndSend(currentConv: Conversation): void {
+        const rawIds = (currentConv.participantIds && currentConv.participantIds.length > 0)
+            ? currentConv.participantIds
+            : (currentConv.participants || []).map(p => p.userId || '');
+        const memberIds = Array.from(new Set([...rawIds.filter(Boolean), this.currentUserId].filter(Boolean)));
+        const createGroupRequest = {
+            groupName: (currentConv.title || currentConv.conversationName || 'New Group').trim(),
+            memberIds
+        };
+
+        // Call backend to create group conversation channel on first message
+        this.chatService.createGroupConversation(this.currentUserId, createGroupRequest).then(async (res: ResponseModel) => {
+            console.log('group channel created', res);
+            if (!res || res.isSuccess === false || !res.responseBody) {
+                return;
+            }
+            const createdId = res.responseBody?.id || res.responseBody?.conversationId || currentConv.id;
+            if (createdId && (currentConv.description || currentConv.avatar || currentConv.settings || (currentConv.participants && currentConv.participants.length > 0))) {
+                try {
+                    const memberUpdates = (currentConv.participants || [])
+                        .filter(p => Boolean(p.userId))
+                        .map(p => ({
+                            userId: p.userId,
+                            role: p.role || 'MEMBER',
+                        }));
+                    await this.chatService.updateChatDetail(createdId, {
+                        chatId: createdId,
+                        title: createGroupRequest.groupName,
+                        description: currentConv.description || '',
+                        avatar: currentConv.avatar || undefined,
+                        type: 'GROUP',
+                        settings: currentConv.settings,
+                        ...(memberUpdates.length > 0 ? { memberUpdates } : {})
+                    });
+                } catch (err) {
+                    console.warn('Group metadata/settings sync skipped or partial:', err);
+                }
+            }
+            if (createdId) {
+                this.notifyGroupCreatedService.execute(createdId, this.currentUserId);
+            }
+            this.finalizeNewConversationAndSend(currentConv, createdId);
+        });
+    }
+
+    private finalizeNewConversationAndSend(currentConv: Conversation, createdId: string | null | undefined): void {
+        const updatedConv: Conversation = {
+            ...currentConv,
+            ...(createdId ? { id: createdId, conversationId: createdId } : {}),
+            isNewId: false
+        };
+        this.ws.currentConversation.set(updatedConv);
+        if (createdId) {
+            this.ws.currentConversationId.set(createdId);
+            this.notificationService.setActiveConversation(createdId);
+        }
+        this.chatService.meetingRooms.update(rooms =>
+            rooms.map(r => (r === currentConv || (r.id === currentConv.id && r.conversationId === currentConv.conversationId))
+                ? updatedConv
+                : r)
+        );
+        this.send(updatedConv);
     }
 
     cleanMessageBeforeSending(rawText: string, mentions: string[]): string {

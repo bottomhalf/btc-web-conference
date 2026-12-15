@@ -2,7 +2,10 @@ import { Injectable, Injector, inject, signal } from '@angular/core';
 import { Subject, Subscription, distinctUntilChanged, filter, take } from 'rxjs';
 import {
     Conversation,
+    ConversationSettings,
     ErrorPayload,
+    GroupPermissionsConfig,
+    GroupPolicyConfig,
     Message,
     MessageDelivered,
     MessageSeen,
@@ -177,6 +180,98 @@ export class ChatService {
         await this.hydrateMeetingRoomsFromIdb(syncGen);
     }
 
+    private mergeUnsavedDrafts(rooms: Conversation[]): Conversation[] {
+        const unsavedDrafts = this.meetingRooms().filter(r => r && r.isNewId);
+        if (unsavedDrafts.length === 0) {
+            return rooms;
+        }
+        return this.deduplicateRooms([...unsavedDrafts, ...rooms]);
+    }
+
+    buildDraftGroupConversation(
+        title: string,
+        members: SearchResult[],
+        user: SessionUser,
+        userStatus: string = 'available',
+        description: string = '',
+        options?: {
+            avatar?: string;
+            organizationId?: number | null;
+            departmentName?: string;
+            visibility?: 'ORGANIZATION' | 'PRIVATE' | 'PUBLIC';
+            memberRoles?: Record<string, string>;
+            settings?: ConversationSettings;
+            permissions?: GroupPermissionsConfig;
+            policy?: GroupPolicyConfig;
+        }
+    ): Conversation {
+        const currentParticipant: Participant = {
+            userId: user.userId,
+            username: user.email || '',
+            firstName: user.firstName,
+            lastName: user.lastName,
+            email: user.email,
+            avatar: '',
+            joinedAt: new Date(),
+            role: 'ADMIN',
+            status: userStatus
+        };
+
+        const memberParticipants: Participant[] = [
+            ...(members || [])
+                .map(m => m.user)
+                .filter((u): u is NonNullable<SearchResult['user']> => Boolean(u))
+                .map(u => {
+                    const memberId = u.id || u.userId;
+                    const assignedRole = options?.memberRoles?.[memberId] || 'MEMBER';
+                    return {
+                        userId: memberId,
+                        username: u.username || u.email || '',
+                        firstName: u.firstName || '',
+                        lastName: u.lastName || '',
+                        email: u.email || '',
+                        avatar: u.avatar || '',
+                        joinedAt: new Date(),
+                        role: assignedRole,
+                        status: (u.status || 'offline').toLowerCase()
+                    };
+                }),
+            currentParticipant
+        ].filter((p, idx, arr) =>
+            Boolean(p.userId) && arr.findIndex(x => x.userId === p.userId) === idx
+        );
+
+        const participantIds = memberParticipants.map(p => p.userId || '').filter(Boolean);
+        const resolvedTitle = title.trim() || 'Group';
+        const resolvedAvatar = options?.avatar || '';
+
+        return {
+            id: null as any,
+            avatar: resolvedAvatar,
+            description,
+            lastMessageAt: null,
+            memberCount: memberParticipants.length,
+            title: resolvedTitle,
+            type: 'GROUP',
+            searchableMemberInfo: [],
+            participantIds,
+            participants: memberParticipants,
+            isNewId: true,
+            organizationId: options?.organizationId ?? user.organizationId ?? null,
+            departmentName: options?.departmentName || '',
+            visibility: options?.visibility || options?.policy?.defaultMeetingVisibility || 'ORGANIZATION',
+            settings: options?.settings,
+            permissions: options?.permissions,
+            policy: options?.policy,
+            conversationId: null,
+            conversationType: 'group',
+            conversationName: resolvedTitle,
+            conversationAvatar: resolvedAvatar,
+            lastMessage: null,
+            unreadCount: 0
+        };
+    }
+
     private async hydrateMeetingRoomsFromIdb(syncGen: number): Promise<void> {
         try {
             const stored = await this.idb.getAll(DbStore.CONVERSATIONS, {
@@ -193,7 +288,7 @@ export class ChatService {
                 const cachedRooms = this.deduplicateRooms(
                     stored.map(record => this.normalizeConversationDates(record.data))
                 );
-                this.meetingRooms.set(cachedRooms);
+                this.meetingRooms.set(this.mergeUnsavedDrafts(cachedRooms));
                 void this.notificationService.hydrateFromIdb();
             }
         } catch (err) {
@@ -757,7 +852,7 @@ export class ChatService {
             return [];
         }
         this.isLoading.set(true);
-        const res = await this.http.get(`users/search?term=${term}&pageNumber=1&pageSize=30`);
+        const res = await this.http.get(`user/search?term=${term}&pageNumber=1&pageSize=30`);
         let results: SearchResult[] = [];
         if (res.isSuccess && res.responseBody && res.responseBody.data) {
             results = (res.responseBody.data as any[]).map(user => ({
@@ -998,7 +1093,7 @@ export class ChatService {
             });
 
             const uniqueRooms = this.deduplicateRooms(mappedRooms);
-            this.meetingRooms.set(uniqueRooms);
+            this.meetingRooms.set(this.mergeUnsavedDrafts(uniqueRooms));
             void this.notificationService.hydrateFromIdb();
         }
 

@@ -1,4 +1,4 @@
-import { Component, DestroyRef, effect, inject, OnDestroy, OnInit } from '@angular/core';
+import { Component, DestroyRef, ElementRef, HostListener, effect, inject, OnDestroy, OnInit, ViewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { CommonModule } from '@angular/common';
 import { LocalService } from '../providers/storage/local.service';
@@ -14,14 +14,13 @@ import { NotificationService } from '../notifications/services/notification.serv
 import { ServerEventService } from '../providers/socket/server-events/server-event.service';
 import { ChatContainerComponent } from './chat-container/chat-container.component';
 import { TestSignalService } from '../providers/socket/client-events/call/test-sinal.service';
-import { MultiUserAutocompleteComponent } from '../shared/components/multi-user-autocomplete/multi-user-autocomplete.component';
 import { NotifyGroupCreatedService } from '../providers/socket/client-events/group/notify-group-created.service';
 import { MobileChatComponent } from './mobile-chat/mobile-chat.component';
 
 @Component({
     selector: 'app-chat',
     standalone: true,
-    imports: [CommonModule, FormsModule, ChatContainerComponent, MultiUserAutocompleteComponent, MobileChatComponent],
+    imports: [CommonModule, FormsModule, ChatContainerComponent, MobileChatComponent],
     templateUrl: './chat.component.html',
     styleUrl: './chat.component.css',
 })
@@ -39,22 +38,16 @@ export class ChatComponent implements OnInit, OnDestroy {
 
     searchQuery: string = '';
     isSearching: boolean = false;
+    isSidebarSearchOpen: boolean = false;
+    sidebarSearchSelectedIndex: number = -1;
+    @ViewChild('sidebarSearchContainer') sidebarSearchContainer?: ElementRef<HTMLElement>;
 
     // New Chat Popup state
     showNewChatPopup: boolean = false;
-    popupMode: 'new-chat' | 'create-group' = 'new-chat';
 
     // Sidebar collapsible section state
     isChatSectionCollapsed: boolean = false;
     isSpacesSectionCollapsed: boolean = false;
-
-    // New Group Members for popup creation
-    newGroupName: string = '';
-    newGroupMembers: SearchResult[] = [];
-    memberSearchQuery: string = '';
-    memberSearchResults: SearchResult[] = [];
-    memberSearchSelectedIndex: number = -1;
-    isCreatingGroup: boolean = false;
 
     // Status Popover state (sidebar avatar)
     showStatusPopover: boolean = false;
@@ -118,10 +111,10 @@ export class ChatComponent implements OnInit, OnDestroy {
             })
         );
 
-        // Listen for Create Group modal trigger from header or elsewhere
+        // Listen for Create Group trigger from header or elsewhere
         this.subscriptions.add(
             this.chatService.openCreateGroupModal$.subscribe(() => {
-                this.openNewChatPopupWithMode('create-group');
+                this.openCreateGroupPage();
             })
         );
 
@@ -189,12 +182,18 @@ export class ChatComponent implements OnInit, OnDestroy {
         this.getConversations();
 
         var navigation = this.router.getCurrentNavigation();
-        if (navigation?.extras.state?.['openCreateGroup'] || history.state?.['openCreateGroup']) {
-            this.openNewChatPopupWithMode('create-group');
-        } else if (navigation?.extras.state?.['channel']) {
-            this.startConversation(navigation?.extras.state['channel']);
-        } else if (navigation?.extras.state?.['id']) {
-            const conversationId = navigation?.extras.state['id'];
+        const navState = navigation?.extras.state || history.state;
+        if (navState?.['openCreateGroup']) {
+            this.openCreateGroupPage();
+        } else if (navState?.['channel']) {
+            const incomingChannel = navState['channel'];
+            if (history.state?.['channel']) {
+                const { channel, ...restState } = history.state;
+                history.replaceState(restState, '');
+            }
+            this.startConversation(incomingChannel);
+        } else if (navState?.['id']) {
+            const conversationId = navState['id'];
         }
 
         this.isPageReady = true;
@@ -248,14 +247,23 @@ export class ChatComponent implements OnInit, OnDestroy {
         this.isSpacesSectionCollapsed = !this.isSpacesSectionCollapsed;
     }
 
+    openCreateGroupPage(event?: Event): void {
+        if (event) {
+            event.stopPropagation();
+        }
+        this.router.navigate(['/btc/chat/create-group']);
+    }
+
     openNewChatPopupWithMode(mode: 'new-chat' | 'create-group', event?: Event): void {
         if (event) {
             event.stopPropagation();
         }
-        this.popupMode = mode;
+        if (mode === 'create-group') {
+            this.openCreateGroupPage();
+            return;
+        }
         this.showNewChatPopup = true;
         this.searchQuery = '';
-        this.memberSearchQuery = '';
     }
 
     getConversationAvatar(conversation: Conversation): string {
@@ -303,15 +311,88 @@ export class ChatComponent implements OnInit, OnDestroy {
         return 'offline';
     }
 
+    @HostListener('document:mousedown', ['$event'])
+    onDocumentMouseDown(event: MouseEvent): void {
+        if (!this.isSidebarSearchOpen) return;
+        const target = event.target as Node | null;
+        if (target && this.sidebarSearchContainer?.nativeElement && !this.sidebarSearchContainer.nativeElement.contains(target)) {
+            this.isSidebarSearchOpen = false;
+            this.sidebarSearchSelectedIndex = -1;
+        }
+    }
+
+    onSearchFocus(): void {
+        if (this.searchQuery.trim().length >= 2) {
+            this.isSidebarSearchOpen = true;
+            if (this.chatService.searchResults().length > 0 && this.sidebarSearchSelectedIndex < 0) {
+                this.sidebarSearchSelectedIndex = 0;
+            }
+        }
+    }
+
+    clearSidebarSearch(): void {
+        this.searchQuery = '';
+        this.isSearching = false;
+        this.isSidebarSearchOpen = false;
+        this.sidebarSearchSelectedIndex = -1;
+        this.chatService.searchResults.set([]);
+    }
+
+    onSidebarSearchKeyDown(event: KeyboardEvent): void {
+        const results = this.chatService.searchResults();
+        const total = results.length;
+        if (!this.isSidebarSearchOpen || total === 0) {
+            if (event.key === 'Escape') {
+                this.isSidebarSearchOpen = false;
+            }
+            return;
+        }
+
+        switch (event.key) {
+            case 'ArrowDown':
+                event.preventDefault();
+                this.sidebarSearchSelectedIndex =
+                    this.sidebarSearchSelectedIndex < 0 ? 0 : (this.sidebarSearchSelectedIndex + 1) % total;
+                break;
+            case 'ArrowUp':
+                event.preventDefault();
+                this.sidebarSearchSelectedIndex =
+                    this.sidebarSearchSelectedIndex <= 0 ? total - 1 : this.sidebarSearchSelectedIndex - 1;
+                break;
+            case 'Enter':
+                if (this.sidebarSearchSelectedIndex >= 0 && this.sidebarSearchSelectedIndex < total) {
+                    event.preventDefault();
+                    const picked = results[this.sidebarSearchSelectedIndex];
+                    const item = picked.group || picked.user;
+                    if (item) {
+                        this.startConversation(item);
+                    }
+                }
+                break;
+            case 'Escape':
+                event.preventDefault();
+                this.isSidebarSearchOpen = false;
+                this.sidebarSearchSelectedIndex = -1;
+                break;
+        }
+    }
+
     onSearch() {
-        if (!this.searchQuery || this.searchQuery.length < 2) {
+        const trimmed = (this.searchQuery || '').trim();
+        if (!trimmed || trimmed.length < 2) {
+            this.isSearching = false;
+            this.isSidebarSearchOpen = false;
+            this.sidebarSearchSelectedIndex = -1;
             this.chatService.searchResults.set([]);
             return;
         }
 
+        this.isSidebarSearchOpen = true;
         this.isSearching = true;
-        this.isSearching = true;
-        this.chatService.searchUsers(this.searchQuery).then(() => {
+        this.chatService.searchUsers(trimmed).then(() => {
+            this.isSearching = false;
+            this.sidebarSearchSelectedIndex = this.chatService.searchResults().length > 0 ? 0 : -1;
+        }).catch(() => {
             this.isSearching = false;
         });
     }
@@ -325,6 +406,8 @@ export class ChatComponent implements OnInit, OnDestroy {
     }
 
     startConversation(selectedConversation: User | Conversation) {
+        this.isSidebarSearchOpen = false;
+        this.sidebarSearchSelectedIndex = -1;
         if (this.isGroupConversation(selectedConversation)) {
             this.enableConversation(selectedConversation as Conversation);
         } else {
@@ -334,15 +417,17 @@ export class ChatComponent implements OnInit, OnDestroy {
 
     enableConversation(conversation: Conversation) {
         // Check if conversation exists
-        conversation.type = 'GROUP';
-        conversation.conversationType = 'group';
-        const existing = this.chatService.meetingRooms().findIndex(x => x.id === conversation.id);
+        const targetId = conversation.id || conversation.conversationId;
+        const existing = this.chatService.meetingRooms().findIndex(
+            x => (x.id && x.id === targetId) || (x.conversationId && x.conversationId === targetId)
+        );
         if (existing > -1) {
             this.selectChannelForConversation(this.chatService.meetingRooms()[existing]);
         } else {
-            console.log("Starting new chat with", conversation);
-            this.chatService.meetingRooms.update(rooms => [conversation, ...rooms]);
-            this.selectChannelForConversation(conversation);
+            console.log("Starting new group chat with", conversation);
+            const newConversation = this.createLocalConversation('GROUP', { conversation });
+            this.chatService.meetingRooms.update(rooms => [newConversation, ...rooms]);
+            this.selectChannelForConversation(newConversation);
         }
 
         this.searchQuery = '';
@@ -350,65 +435,141 @@ export class ChatComponent implements OnInit, OnDestroy {
     }
 
     enableNewConversation(selectedUser: User) {
+        const targetUserId = selectedUser.userId || selectedUser.id;
         // Check if conversation exists
         const existing = this.chatService.meetingRooms().findIndex(x =>
-            x.participantIds.findIndex(y => y === selectedUser.userId) > -1 &&
-            x.participantIds.findIndex(y => y === this.currentUserId) > -1 &&
-            x.participantIds.length == 2
+            (x.type || '').toUpperCase() !== 'GROUP' &&
+            Array.isArray(x.participantIds) &&
+            x.participantIds.includes(targetUserId) &&
+            x.participantIds.includes(this.currentUserId) &&
+            x.participantIds.length === 2
         );
 
         if (existing > -1) {
             this.selectChannelForConversation(this.chatService.meetingRooms()[existing]);
         } else {
             console.log("Starting new chat with", selectedUser);
-            let newConversation: Conversation = {
-                id: null,
-                avatar: selectedUser.avatar || '',
-                description: '',
-                lastMessageAt: null,
-                memberCount: 2,
-                title: selectedUser.username,
-                type: 'DIRECT',
-                searchableMemberInfo: [],
-                participantIds: [selectedUser.userId, this.currentUserId],
-                participants: [
-                    <Participant>{
-                        userId: selectedUser.userId,
-                        username: selectedUser.username,
-                        firstName: selectedUser.firstName,
-                        lastName: selectedUser.lastName,
-                        email: selectedUser.email,
-                        avatar: selectedUser.avatar,
-                        joinedAt: new Date(),
-                        role: 'user',
-                        status: (selectedUser.status || 'offline').toLowerCase()
-                    },
-                    <Participant>{
-                        userId: this.user.userId,
-                        username: "",
-                        firstName: this.user.firstName,
-                        lastName: this.user.lastName,
-                        email: this.user.email,
-                        avatar: "",
-                        joinedAt: new Date(),
-                        role: 'user',
-                        status: this.userStatus
-                    }
-                ],
-
-                // Legacy fallback support for older modules
-                conversationId: null,
-                conversationType: 'direct',
-                conversationName: selectedUser.username,
-                conversationAvatar: selectedUser.avatar
-            }
-
+            const newConversation = this.createLocalConversation('DIRECT', { user: selectedUser });
             this.chatService.meetingRooms.update(rooms => [newConversation, ...rooms]);
             this.selectChannelForConversation(newConversation);
         }
 
         this.searchQuery = '';
         this.chatService.searchResults.set([]);
+    }
+
+    createLocalConversation(
+        type: 'DIRECT' | 'GROUP',
+        source: {
+            user?: User;
+            conversation?: Partial<Conversation>;
+            members?: SearchResult[];
+            title?: string;
+            description?: string;
+        }
+    ): Conversation {
+        const currentParticipant: Participant = {
+            userId: this.user.userId,
+            username: this.user.email || '',
+            firstName: this.user.firstName,
+            lastName: this.user.lastName,
+            email: this.user.email,
+            avatar: '',
+            joinedAt: new Date(),
+            role: 'user',
+            status: this.userStatus
+        };
+
+        if (type === 'GROUP') {
+            const conv = source.conversation || {};
+            const convId = conv.id || conv.conversationId || null;
+            const memberParticipants: Participant[] = Array.isArray(conv.participants) && conv.participants.length > 0
+                ? conv.participants
+                : [
+                    ...(source.members || [])
+                        .map(m => m.user)
+                        .filter((u): u is User => Boolean(u))
+                        .map(u => ({
+                            userId: u.id || u.userId,
+                            username: u.username || u.email || '',
+                            firstName: u.firstName || '',
+                            lastName: u.lastName || '',
+                            email: u.email || '',
+                            avatar: u.avatar || '',
+                            joinedAt: new Date(),
+                            role: 'member',
+                            status: (u.status || 'offline').toLowerCase()
+                        })),
+                    currentParticipant
+                ].filter((p, idx, arr) =>
+                    Boolean(p.userId) && arr.findIndex(x => x.userId === p.userId) === idx
+                );
+
+            const participantIds = (conv.participantIds && conv.participantIds.length > 0)
+                ? conv.participantIds
+                : memberParticipants.map(p => p.userId || '').filter(Boolean);
+            const resolvedTitle = source.title || conv.title || conv.conversationName || 'Group';
+            const resolvedAvatar = conv.avatar || conv.conversationAvatar || '';
+
+            return {
+                id: convId as any,
+                avatar: resolvedAvatar,
+                description: source.description ?? conv.description ?? '',
+                lastMessageAt: conv.lastMessageAt ?? null,
+                memberCount: conv.memberCount ?? memberParticipants.length,
+                title: resolvedTitle,
+                type: 'GROUP',
+                searchableMemberInfo: conv.searchableMemberInfo || [],
+                participantIds,
+                participants: memberParticipants,
+                isNewId: conv.isNewId ?? false,
+
+                // Legacy fallback support for older modules
+                conversationId: convId,
+                conversationType: 'group',
+                conversationName: resolvedTitle,
+                conversationAvatar: resolvedAvatar,
+                lastMessage: conv.lastMessage ?? null,
+                unreadCount: conv.unreadCount ?? 0
+            };
+        }
+
+        const selectedUser = source.user!;
+        const targetUserId = selectedUser.userId || selectedUser.id;
+        const peerName = ((selectedUser.firstName || '') + ' ' + (selectedUser.lastName || '')).trim();
+        const directTitle = selectedUser.username || peerName || 'Direct Chat';
+
+        return {
+            id: null as any,
+            avatar: selectedUser.avatar || '',
+            description: source.description ?? '',
+            lastMessageAt: null,
+            memberCount: 2,
+            title: directTitle,
+            type: 'DIRECT',
+            searchableMemberInfo: [],
+            participantIds: [targetUserId, this.currentUserId],
+            participants: [
+                <Participant>{
+                    userId: targetUserId,
+                    username: selectedUser.username,
+                    firstName: selectedUser.firstName,
+                    lastName: selectedUser.lastName,
+                    email: selectedUser.email,
+                    avatar: selectedUser.avatar,
+                    joinedAt: new Date(),
+                    role: 'user',
+                    status: (selectedUser.status || 'offline').toLowerCase()
+                },
+                currentParticipant
+            ],
+
+            // Legacy fallback support for older modules
+            conversationId: null,
+            conversationType: 'direct',
+            conversationName: directTitle,
+            conversationAvatar: selectedUser.avatar || ''
+        };
     }
 
     selectChannelForConversation(conversation: Conversation) {
@@ -451,107 +612,7 @@ export class ChatComponent implements OnInit, OnDestroy {
 
     closeNewChatPopup(): void {
         this.showNewChatPopup = false;
-        this.popupMode = 'new-chat';
         this.searchQuery = '';
-        this.memberSearchQuery = '';
-        this.newGroupMembers = [];
-        this.newGroupName = '';
-        this.memberSearchResults = [];
-    }
-
-    onMemberSearch(query: string): void {
-        this.memberSearchQuery = query;
-        if (!query || query.trim().length < 2) {
-            this.memberSearchResults = [];
-            return;
-        }
-        this.chatService.userAutocompleteSerach(query).then((res: SearchResult[]) => {
-            this.memberSearchResults = (res || []).filter(u => (u.user?.userId || u.user?.id) !== this.currentUserId);
-        });
-    }
-
-    onSelectedMembersChange(users: SearchResult[]): void {
-        this.newGroupMembers = users;
-    }
-
-    removeNewGroupMember(user: SearchResult): void {
-        const targetId = user.user?.userId || user.user?.id || user.group?.id;
-        this.newGroupMembers = this.newGroupMembers.filter(m => (m.user?.userId || m.user?.id || m.group?.id) !== targetId);
-    }
-
-    createGroup(): void {
-        if (!this.newGroupName.trim() || this.newGroupMembers.length === 0 || this.isCreatingGroup) return;
-
-        this.isCreatingGroup = true;
-        const allMembers: string[] = this.newGroupMembers
-            .map(m => m.user?.userId || m.user?.id || '')
-            .filter(id => Boolean(id));
-        allMembers.push(this.currentUserId);
-        const createGroupRequest: any = {
-            groupName: this.newGroupName.trim(),
-            memberIds: allMembers
-        };
-
-        this.chatService.createGroupConversation(this.currentUserId, createGroupRequest).then((res: ResponseModel) => {
-            this.isCreatingGroup = false;
-            if (res.isSuccess && res.responseBody) {
-                this.notifyGroupCreatedService.execute(res.responseBody.id, this.currentUserId);
-
-                const currentUserName = this.user.firstName + " " + (this.user.lastName || '');
-                const convId = res.responseBody.id;
-
-                // 1st Notification: Sent to the whole group so members see it
-                let groupMsg: any = {
-                    conversationId: convId,
-                    messageId: crypto.randomUUID(),
-                    senderId: this.currentUserId,
-                    recievedId: null,
-                    type: "text",
-                    senderName: currentUserName,
-                    replyTo: null,
-                    mentions: [],
-                    reactions: [],
-                    clientType: "web",
-                    createdAt: new Date(),
-                    editedAt: null,
-                    status: 1,
-                    content: `Group "${this.newGroupName.trim()}" was created by ${currentUserName}.`,
-                    fileUrl: null
-                };
-                this.ws.sendEvent('send_notification', groupMsg);
-
-                // 2nd Notification: Sent specifically to the newly added members
-                allMembers.forEach(memberId => {
-                    if (memberId !== this.currentUserId) {
-                        let directMsg: any = {
-                            conversationId: convId,
-                            messageId: crypto.randomUUID(),
-                            senderId: this.currentUserId,
-                            recievedId: memberId,
-                            type: "text",
-                            senderName: currentUserName,
-                            replyTo: null,
-                            mentions: [],
-                            reactions: [],
-                            clientType: "web",
-                            createdAt: new Date(),
-                            editedAt: null,
-                            status: 1,
-                            content: `You were added to the group "${this.newGroupName.trim()}" by ${currentUserName}.`,
-                            fileUrl: null
-                        };
-                        this.ws.sendEvent('send_notification', directMsg);
-                    }
-                });
-
-                this.closeNewChatPopup();
-            } else {
-                console.error("Failed to create group:", res);
-            }
-        }).catch(err => {
-            this.isCreatingGroup = false;
-            console.error("Error creating group:", err);
-        });
     }
 
     // Status Popover Methods

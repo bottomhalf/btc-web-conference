@@ -906,7 +906,7 @@ Passcode: ${this.meetingDetail.meetingPassword || ''}`;
       this.participantSearchResults = [];
       return;
     }
-    this.http.get(`users/search?term=${this.participantSearchQuery}&pageNumber=1&pageSize=10`).then((res: ResponseModel) => {
+    this.http.get(`user/search?term=${this.participantSearchQuery}&pageNumber=1&pageSize=10`).then((res: ResponseModel) => {
       if (res.responseBody && res.responseBody.data) {
         this.participantSearchResults = res.responseBody.data.map((u: any) => ({
           userId: u.id || u.userId,
