@@ -22,7 +22,7 @@
       <div class="input-field-wrapper">
         <input #searchInput type="text" class="autocomplete-text-input"
           [placeholder]="selectedUsers.length === 0 ? placeholder : 'Add more...'" [(ngModel)]="query"
-          (input)="onInput()" (focus)="onFocus()" (blur)="onBlur()" (keydown)="onKeyDown($event)" />
+          (input)="onInput()" (focus)="onFocus()" (click)="onFocus()" (blur)="onBlur()" />
         @if (isLoading) {
         <div class="spinner-inline"></div>
         }
@@ -32,7 +32,7 @@
 
   <!-- Dropdown Menu -->
   @if (isOpen && (query.trim().length >= 1 || filteredResults.length > 0)) {
-  <div class="autocomplete-dropdown" (click)="$event.stopPropagation()">
+  <div #dropdownContainer class="autocomplete-dropdown" (click)="$event.stopPropagation()">
     @if (isLoading) {
     <div class="dropdown-status">
       <div class="spinner"></div>
@@ -47,13 +47,13 @@
       <span>No matching users found</span>
     </div>
     } @else {
-    <div class="dropdown-list">
-      <div>length {{filteredResults.length}}</div>
+    <div class="dropdown-list">      
       @for (user of filteredResults; track getItemId(user); let idx = $index) {
       @let itemName = getItemName(user);
       @let itemAvatar = getItemAvatar(user);
-      <div class="dropdown-item" [class.selected]="isSelected(user)" [class.active]="selectedIndex === idx"
-        (click)="toggleSelection(user, $event)" (mouseenter)="selectedIndex = idx">
+      <div #dropdownItem class="autocomplete-option" [class.is-selected]="isSelected(user)"
+        [class.is-highlighted]="selectedIndex === idx" (click)="toggleSelection(user, $event)"
+        (mousemove)="onOptionMouseMove(idx)">
 
         <div class="item-avatar" [ngStyle]="{ 'background-color': getColorFromName(itemName) }">
           @if (itemAvatar) {

@@ -1,0 +1,816 @@
+<div class="create-group-page">
+  <div class="create-group-shell">
+    <!-- Full-Width Top Bar -->
+    <div class="page-top-nav">
+      <div class="nav-left-cluster">
+        <button type="button" class="back-btn" (click)="cancel()">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <polyline points="15 18 9 12 15 6" />
+          </svg>
+          <span>Back to Chat</span>
+        </button>
+        <div class="breadcrumb-trail">
+          <span>Workspace</span>
+          <span class="sep">/</span>
+          <span>Chat</span>
+          <span class="sep">/</span>
+          <strong>Create Group Space</strong>
+        </div>
+      </div>
+
+      <div class="nav-right-cluster">
+        <div class="org-context-pill">
+          <span class="org-dot"></span>
+          <span>Organization: <strong>{{ organizationCode() }}</strong></span>
+          @if (organizationId()) {
+          <span class="org-id-chip">#{{ organizationId() }}</span>
+          }
+        </div>
+        <div class="preset-status-pill">
+          <span>Policy: <strong>{{ activePreset() | titlecase }}</strong></span>
+        </div>
+        <button
+          type="button"
+          class="btn-create compact"
+          [disabled]="!isReadyToCreate()"
+          (click)="createGroup()">
+          <span>Create Group</span>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <line x1="5" y1="12" x2="19" y2="12" />
+            <polyline points="12 5 19 12 12 19" />
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- Full-Width Two-Column Workspace -->
+    <div class="builder-grid">
+      <!-- LEFT: Interactive Multi-Section Builder -->
+      <div class="create-group-card">
+        <div class="card-header-banner" [ngStyle]="{ 'background': selectedColorTheme() }">
+          <div class="banner-main-row">
+            <div class="header-title-wrapper">
+              <div class="header-icon">
+                @if (groupAvatarUrl().trim()) {
+                <img [src]="groupAvatarUrl().trim()" alt="Group Avatar" class="header-avatar-img" />
+                } @else {
+                <span>{{ groupInitials() }}</span>
+                }
+              </div>
+              <div>
+                <h2 class="page-title">Create Group Space</h2>
+                <p class="page-subtitle">Design your team channel with custom members, role hierarchy, chat permissions, and meeting policies</p>
+              </div>
+            </div>
+
+            <div class="header-mode-note">
+              <span class="pulse-dot"></span>
+              <span>Teams-style draft &middot; saved to database on first message</span>
+            </div>
+          </div>
+
+          <!-- Quick Starter Templates -->
+          <div class="starter-templates-row">
+            <span class="starter-label">Quick Templates:</span>
+            @for (tpl of groupTemplates; track tpl.key) {
+            <button type="button" class="template-chip" (click)="applyGroupTemplate(tpl.key)">
+              {{ tpl.label }}
+            </button>
+            }
+          </div>
+        </div>
+
+        <!-- Section Navigation Tabs -->
+        <div class="builder-tabs" role="tablist">
+          <button
+            type="button"
+            class="builder-tab"
+            [class.active]="activeTab() === 'basics'"
+            (click)="setTab('basics')">
+            <span class="tab-step">1</span>
+            <span>Identity &amp; Scope</span>
+            @if (groupName().trim()) {
+            <span class="tab-check">&#10003;</span>
+            }
+          </button>
+
+          <button
+            type="button"
+            class="builder-tab"
+            [class.active]="activeTab() === 'members'"
+            (click)="setTab('members')">
+            <span class="tab-step">2</span>
+            <span>Members &amp; Roles</span>
+            <span class="tab-badge">{{ totalMemberCount() }}</span>
+          </button>
+
+          <button
+            type="button"
+            class="builder-tab"
+            [class.active]="activeTab() === 'permissions'"
+            (click)="setTab('permissions')">
+            <span class="tab-step">3</span>
+            <span>Permissions</span>
+            <span class="tab-badge optional">{{ enabledPermissionsCount() }}/11</span>
+          </button>
+
+          <button
+            type="button"
+            class="builder-tab"
+            [class.active]="activeTab() === 'policies'"
+            (click)="setTab('policies')">
+            <span class="tab-step">4</span>
+            <span>Meeting &amp; Security Policy</span>
+            <span class="tab-badge optional">{{ enabledPoliciesCount() }}/13</span>
+          </button>
+        </div>
+
+        <!-- Tab Panels -->
+        <div class="card-form-body">
+          <!-- TAB 1: BASICS -->
+          @if (activeTab() === 'basics') {
+          <div class="section-stack">
+            <div class="form-group">
+              <div class="label-row">
+                <label class="form-label" for="groupNameInput">
+                  <span>Group Name</span>
+                  <span class="required-star">*</span>
+                </label>
+                <span class="char-counter">{{ groupName().trim().length }}/150</span>
+              </div>
+              <div class="group-name-input-wrapper">
+                <div class="group-name-icon">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
+                    <circle cx="9" cy="7" r="4" />
+                  </svg>
+                </div>
+                <input
+                  id="groupNameInput"
+                  type="text"
+                  maxlength="150"
+                  class="group-name-input"
+                  [ngModel]="groupName()"
+                  (ngModelChange)="groupName.set($event)"
+                  placeholder="e.g. Q3 Roadmap Planning, Platform Engineering..."
+                  autofocus />
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="groupDescInput">
+                <span>Description / Charter</span>
+                <span class="optional-tag">(Optional)</span>
+              </label>
+              <textarea
+                id="groupDescInput"
+                class="group-desc-input"
+                rows="3"
+                [ngModel]="groupDescription()"
+                (ngModelChange)="groupDescription.set($event)"
+                placeholder="Share the group purpose, meeting cadence, escalation rules, or channel guidelines..."></textarea>
+            </div>
+
+            <div class="form-row-2">
+              <div class="form-group">
+                <label class="form-label" for="deptSelect">
+                  <span>Department Scope</span>
+                  <span class="optional-tag">(Optional &middot; organization_departments)</span>
+                </label>
+                <select
+                  id="deptSelect"
+                  class="form-select-control"
+                  [ngModel]="departmentName()"
+                  (ngModelChange)="departmentName.set($event)">
+                  <option value="">All Organization Departments</option>
+                  @for (dept of availableDepartments; track dept) {
+                  <option [value]="dept">{{ dept }}</option>
+                  }
+                </select>
+              </div>
+
+              <div class="form-group">
+                <label class="form-label" for="avatarUrlInput">
+                  <span>Group Avatar URL</span>
+                  <span class="optional-tag">(Optional)</span>
+                </label>
+                <input
+                  id="avatarUrlInput"
+                  type="url"
+                  class="form-input-control"
+                  [ngModel]="groupAvatarUrl()"
+                  (ngModelChange)="groupAvatarUrl.set($event)"
+                  placeholder="https://example.com/group-icon.png" />
+              </div>
+            </div>
+
+            <!-- Theme Accent Picker -->
+            <div class="form-group">
+              <label class="form-label">
+                <span>Badge Color Theme</span>
+                <span class="optional-tag">(Optional)</span>
+              </label>
+              <div class="theme-swatches">
+                @for (theme of avatarThemes; track theme.value) {
+                <button
+                  type="button"
+                  class="theme-swatch"
+                  [class.selected]="selectedColorTheme() === theme.value"
+                  [ngStyle]="{ 'background': theme.value }"
+                  (click)="selectedColorTheme.set(theme.value)"
+                  [title]="theme.label">
+                  @if (selectedColorTheme() === theme.value) {
+                  <span>&#10003;</span>
+                  }
+                </button>
+                }
+              </div>
+            </div>
+
+            <!-- Visibility Cards (defaultMeetingVisibility) -->
+            <div class="form-group">
+              <label class="form-label">
+                <span>Visibility &amp; Discovery Scope</span>
+                <span class="optional-tag">(organization_meeting_policies)</span>
+              </label>
+              <div class="visibility-grid">
+                @for (vis of visibilityOptions; track vis.value) {
+                <button
+                  type="button"
+                  class="visibility-card"
+                  [class.active]="policy().defaultMeetingVisibility === vis.value"
+                  (click)="updatePolicyField('defaultMeetingVisibility', vis.value)">
+                  <div class="vis-header">
+                    <span class="vis-title">{{ vis.label }}</span>
+                    <span class="vis-radio"></span>
+                  </div>
+                  <span class="vis-hint">{{ vis.hint }}</span>
+                </button>
+                }
+              </div>
+            </div>
+
+            <!-- Helpful Workspace Info Banner -->
+            <div class="info-callout">
+              <div class="info-callout-icon">i</div>
+              <div>
+                <strong>Zero-clutter workspace creation:</strong> Opening the group prepares your conversation locally in Chat first. MongoDB &amp; PostgreSQL records, member roles, and notification broadcasts are committed cleanly once the first message is sent.
+              </div>
+            </div>
+          </div>
+          }
+
+          <!-- TAB 2: MEMBERS & ROLES -->
+          @if (activeTab() === 'members') {
+          <div class="section-stack">
+            <div class="form-group">
+              <label class="form-label">
+                <span>Add Organization Users / Members</span>
+                <span class="required-star">*</span>
+                @if (selectedMembers().length > 0) {
+                <span class="member-count-badge">{{ selectedMembers().length }} invited</span>
+                }
+              </label>
+
+              <app-multi-user-autocomplete
+                placeholder="Search users by name or email (Arrow keys to navigate, Enter to select)..."
+                [selectedUsers]="selectedMembers()"
+                [searchResults]="memberSearchResults()"
+                [isLoading]="chatService.isLoading()"
+                [currentUserId]="currentUserId"
+                (searchChange)="onMemberSearch($event)"
+                (selectedUsersChange)="onSelectedMembersChange($event)">
+              </app-multi-user-autocomplete>
+            </div>
+
+            <!-- Role Guide Strip -->
+            <div class="role-guide-grid">
+              <div class="role-guide-card">
+                <span class="role-pill admin">ADMIN</span>
+                <p>Full control over group settings, member removal, pinned posts, and meeting moderation.</p>
+              </div>
+              <div class="role-guide-card">
+                <span class="role-pill mod">MODERATOR</span>
+                <p>Can manage live meetings, admit lobby attendees, pin messages, and invite members.</p>
+              </div>
+              <div class="role-guide-card">
+                <span class="role-pill member">MEMBER</span>
+                <p>Standard workspace participant governed by group chat and meeting policies.</p>
+              </div>
+            </div>
+
+            <!-- Member Roster & Role Assignment (organization_roles) -->
+            <div class="roster-card">
+              <div class="roster-header">
+                <div>
+                  <h4 class="roster-title">Member Roster &amp; Roles ({{ totalMemberCount() }})</h4>
+                  <p class="roster-subtitle">Assign roles matching <code>organization_roles</code> and <code>organization_user_roles</code></p>
+                </div>
+                @if (selectedMembers().length > 1) {
+                <div class="bulk-role-actions">
+                  <button type="button" class="mini-pill-btn" (click)="applyRoleToAllMembers('MEMBER')">All Member</button>
+                  <button type="button" class="mini-pill-btn" (click)="applyRoleToAllMembers('MODERATOR')">All Moderator</button>
+                  <button type="button" class="mini-pill-btn" (click)="applyRoleToAllMembers('ADMIN')">All Admin</button>
+                </div>
+                }
+              </div>
+
+              <div class="roster-list">
+                <!-- Creator (pinned Owner/Admin) -->
+                <div class="roster-row owner-row">
+                  <div class="roster-avatar owner-avatar">
+                    {{ getMemberInitials((user.firstName || 'Y') + ' ' + (user.lastName || '')) }}
+                  </div>
+                  <div class="roster-meta">
+                    <div class="roster-name">{{ user.firstName || 'You' }} {{ user.lastName || '' }} <span class="you-tag">You &middot; Creator</span></div>
+                    <div class="roster-email">{{ user.email || 'Group Creator' }}</div>
+                  </div>
+                  <span class="role-locked-pill">ADMIN &middot; OWNER</span>
+                </div>
+
+                @for (member of selectedMembers(); track getMemberId(member)) {
+                @let mId = getMemberId(member);
+                @let mName = getMemberName(member);
+                <div class="roster-row">
+                  <div class="roster-avatar">
+                    @if (member.user?.avatar) {
+                    <img [src]="member.user?.avatar" [alt]="mName" />
+                    } @else {
+                    {{ getMemberInitials(mName) }}
+                    }
+                  </div>
+                  <div class="roster-meta">
+                    <div class="roster-name">{{ mName }}</div>
+                    <div class="roster-email">{{ member.user?.email || 'Member' }}</div>
+                  </div>
+                  <div class="roster-controls">
+                    <select
+                      class="role-select"
+                      [ngModel]="getMemberRole(mId)"
+                      (ngModelChange)="setMemberRole(mId, $event)"
+                      [attr.aria-label]="'Role for ' + mName">
+                      <option value="MEMBER">MEMBER</option>
+                      <option value="MODERATOR">MODERATOR</option>
+                      <option value="ADMIN">ADMIN</option>
+                    </select>
+                    <button type="button" class="icon-remove-btn" (click)="removeMember(mId)" title="Remove member">
+                      &times;
+                    </button>
+                  </div>
+                </div>
+                } @empty {
+                <div class="roster-empty">
+                  Search above to add at least one member to form the group.
+                </div>
+                }
+              </div>
+            </div>
+          </div>
+          }
+
+          <!-- TAB 3: PERMISSIONS (organization_permissions + ConversationSettings) -->
+          @if (activeTab() === 'permissions') {
+          <div class="section-stack">
+            <div class="preset-bar">
+              <div>
+                <h4 class="preset-title">Conversation &amp; Member Permissions</h4>
+                <p class="preset-sub">Optional controls mapped to <code>ConversationSettings</code> and <code>organization_permissions</code></p>
+              </div>
+              <div class="preset-pills">
+                <button type="button" class="mini-pill-btn" (click)="setAllPermissions(true)">Enable All</button>
+                <button type="button" class="mini-pill-btn" (click)="setAllPermissions(false)">Restrict All</button>
+              </div>
+            </div>
+
+            <div class="subsection-box">
+              <div class="subsection-title">Chat &amp; Messaging Controls</div>
+              <div class="toggle-grid">
+                <label class="switch-card">
+                  <div>
+                    <span class="switch-title">Allow Emoji Reactions</span>
+                    <span class="switch-desc">Members can react to chat messages</span>
+                  </div>
+                  <input type="checkbox" class="toggle-input" [ngModel]="conversationSettings().allowReactions" (ngModelChange)="toggleConversationSetting('allowReactions', $event)" />
+                </label>
+
+                <label class="switch-card">
+                  <div>
+                    <span class="switch-title">Allow Message Pinning</span>
+                    <span class="switch-desc">Important messages can be pinned</span>
+                  </div>
+                  <input type="checkbox" class="toggle-input" [ngModel]="conversationSettings().allowPinning" (ngModelChange)="toggleConversationSetting('allowPinning', $event)" />
+                </label>
+
+                <label class="switch-card">
+                  <div>
+                    <span class="switch-title">Admin-Only Posting</span>
+                    <span class="switch-desc">Only Admins can post announcements</span>
+                  </div>
+                  <input type="checkbox" class="toggle-input" [ngModel]="conversationSettings().adminOnlyPost" (ngModelChange)="toggleConversationSetting('adminOnlyPost', $event)" />
+                </label>
+
+                <label class="switch-card">
+                  <div>
+                    <span class="switch-title">Delete Own Messages</span>
+                    <span class="switch-desc">Members may remove their own messages</span>
+                  </div>
+                  <input type="checkbox" class="toggle-input" [ngModel]="permissions().canDeleteOwnMessages" (ngModelChange)="togglePermission('canDeleteOwnMessages', $event)" />
+                </label>
+              </div>
+            </div>
+
+            <div class="subsection-box">
+              <div class="subsection-title">Organization Feature Permissions</div>
+              <div class="toggle-grid">
+                <label class="switch-card">
+                  <div>
+                    <span class="switch-title">Create Meetings (<code>MEETING_CREATE</code>)</span>
+                    <span class="switch-desc">Launch instant or scheduled group calls</span>
+                  </div>
+                  <input type="checkbox" class="toggle-input" [ngModel]="permissions().canCreateMeeting" (ngModelChange)="togglePermission('canCreateMeeting', $event)" />
+                </label>
+
+                <label class="switch-card">
+                  <div>
+                    <span class="switch-title">Manage Meetings (<code>MEETING_MANAGE</code>)</span>
+                    <span class="switch-desc">Moderate participants &amp; room locks</span>
+                  </div>
+                  <input type="checkbox" class="toggle-input" [ngModel]="permissions().canManageMeeting" (ngModelChange)="togglePermission('canManageMeeting', $event)" />
+                </label>
+
+                <label class="switch-card">
+                  <div>
+                    <span class="switch-title">Record Meetings (<code>MEETING_RECORD</code>)</span>
+                    <span class="switch-desc">Start/stop group meeting recordings</span>
+                  </div>
+                  <input type="checkbox" class="toggle-input" [ngModel]="permissions().canRecordMeeting" (ngModelChange)="togglePermission('canRecordMeeting', $event)" />
+                </label>
+
+                <label class="switch-card">
+                  <div>
+                    <span class="switch-title">View Recordings (<code>RECORDING_VIEW</code>)</span>
+                    <span class="switch-desc">Playback cloud meeting recordings</span>
+                  </div>
+                  <input type="checkbox" class="toggle-input" [ngModel]="permissions().canViewRecording" (ngModelChange)="togglePermission('canViewRecording', $event)" />
+                </label>
+
+                <label class="switch-card">
+                  <div>
+                    <span class="switch-title">Download Recordings (<code>RECORDING_DOWNLOAD</code>)</span>
+                    <span class="switch-desc">Export MP4/audio archives locally</span>
+                  </div>
+                  <input type="checkbox" class="toggle-input" [ngModel]="permissions().canDownloadRecording" (ngModelChange)="togglePermission('canDownloadRecording', $event)" />
+                </label>
+
+                <label class="switch-card">
+                  <div>
+                    <span class="switch-title">Invite Teammates</span>
+                    <span class="switch-desc">Allow members to add org colleagues</span>
+                  </div>
+                  <input type="checkbox" class="toggle-input" [ngModel]="permissions().canInviteMembers" (ngModelChange)="togglePermission('canInviteMembers', $event)" />
+                </label>
+
+                <label class="switch-card">
+                  <div>
+                    <span class="switch-title">Edit Group Details</span>
+                    <span class="switch-desc">Allow non-admins to rename or update topic</span>
+                  </div>
+                  <input type="checkbox" class="toggle-input" [ngModel]="permissions().canEditDetails" (ngModelChange)="togglePermission('canEditDetails', $event)" />
+                </label>
+              </div>
+            </div>
+          </div>
+          }
+
+          <!-- TAB 4: POLICIES (organization_meeting_policies & organization_security_settings) -->
+          @if (activeTab() === 'policies') {
+          <div class="section-stack">
+            <div class="preset-bar">
+              <div>
+                <h4 class="preset-title">Quick Policy Presets</h4>
+                <p class="preset-sub">Apply a governance template from <code>organization_meeting_policies</code> &amp; <code>organization_security_settings</code></p>
+              </div>
+              <div class="preset-pills">
+                <button type="button" class="preset-btn" [class.active]="activePreset() === 'standard'" (click)="applyPolicyPreset('standard')">Standard</button>
+                <button type="button" class="preset-btn" [class.active]="activePreset() === 'restricted'" (click)="applyPolicyPreset('restricted')">Restricted</button>
+                <button type="button" class="preset-btn" [class.active]="activePreset() === 'open'" (click)="applyPolicyPreset('open')">Open</button>
+              </div>
+            </div>
+
+            <div class="subsection-box">
+              <div class="subsection-title">Access &amp; Security Policy</div>
+              <div class="toggle-grid">
+                <label class="switch-card">
+                  <div>
+                    <span class="switch-title">Require Authentication</span>
+                    <span class="switch-desc">Only signed-in org users may enter calls</span>
+                  </div>
+                  <input type="checkbox" class="toggle-input" [ngModel]="policy().requireAuthentication" (ngModelChange)="updatePolicyField('requireAuthentication', $event)" />
+                </label>
+
+                <label class="switch-card">
+                  <div>
+                    <span class="switch-title">Enforce MFA</span>
+                    <span class="switch-desc">Require MFA-verified members</span>
+                  </div>
+                  <input type="checkbox" class="toggle-input" [ngModel]="policy().enforceMfa" (ngModelChange)="updatePolicyField('enforceMfa', $event)" />
+                </label>
+
+                <label class="switch-card">
+                  <div>
+                    <span class="switch-title">Waiting Room / Lobby</span>
+                    <span class="switch-desc">Hold attendees until admitted by host</span>
+                  </div>
+                  <input type="checkbox" class="toggle-input" [ngModel]="policy().waitingRoomEnabled" (ngModelChange)="updatePolicyField('waitingRoomEnabled', $event)" />
+                </label>
+
+                <label class="switch-card">
+                  <div>
+                    <span class="switch-title">Allow External Participants</span>
+                    <span class="switch-desc">Permit cross-organization collaborators</span>
+                  </div>
+                  <input type="checkbox" class="toggle-input" [ngModel]="policy().allowExternalParticipants" (ngModelChange)="updatePolicyField('allowExternalParticipants', $event)" />
+                </label>
+
+                <label class="switch-card">
+                  <div>
+                    <span class="switch-title">Allow Guest Access</span>
+                    <span class="switch-desc">Support temporary tokenized guest links</span>
+                  </div>
+                  <input type="checkbox" class="toggle-input" [ngModel]="policy().allowGuestAccess" (ngModelChange)="updatePolicyField('allowGuestAccess', $event)" />
+                </label>
+              </div>
+            </div>
+
+            <div class="subsection-box">
+              <div class="subsection-title">Meeting Media, Recording &amp; Chat Policy</div>
+              <div class="toggle-grid">
+                <label class="switch-card">
+                  <div>
+                    <span class="switch-title">In-Meeting Chat Enabled</span>
+                    <span class="switch-desc">Allow messages during live sessions</span>
+                  </div>
+                  <input type="checkbox" class="toggle-input" [ngModel]="policy().chatEnabled" (ngModelChange)="updatePolicyField('chatEnabled', $event)" />
+                </label>
+
+                <label class="switch-card">
+                  <div>
+                    <span class="switch-title">Private Direct Chat</span>
+                    <span class="switch-desc">Allow 1:1 DMs inside calls</span>
+                  </div>
+                  <input type="checkbox" class="toggle-input" [ngModel]="policy().privateChatEnabled" (ngModelChange)="updatePolicyField('privateChatEnabled', $event)" />
+                </label>
+
+                <label class="switch-card">
+                  <div>
+                    <span class="switch-title">Screen Sharing Allowed</span>
+                    <span class="switch-desc">Participants can share screens</span>
+                  </div>
+                  <input type="checkbox" class="toggle-input" [ngModel]="policy().screenSharingAllowed" (ngModelChange)="updatePolicyField('screenSharingAllowed', $event)" />
+                </label>
+
+                <label class="switch-card">
+                  <div>
+                    <span class="switch-title">Allow Participant Unmute</span>
+                    <span class="switch-desc">Participants control their own mic</span>
+                  </div>
+                  <input type="checkbox" class="toggle-input" [ngModel]="policy().allowParticipantUnmute" (ngModelChange)="updatePolicyField('allowParticipantUnmute', $event)" />
+                </label>
+
+                <label class="switch-card">
+                  <div>
+                    <span class="switch-title">Allow Participant Video</span>
+                    <span class="switch-desc">Participants may enable camera feeds</span>
+                  </div>
+                  <input type="checkbox" class="toggle-input" [ngModel]="policy().allowParticipantVideo" (ngModelChange)="updatePolicyField('allowParticipantVideo', $event)" />
+                </label>
+
+                <label class="switch-card">
+                  <div>
+                    <span class="switch-title">Recording Allowed</span>
+                    <span class="switch-desc">Enable cloud audio/video recording</span>
+                  </div>
+                  <input type="checkbox" class="toggle-input" [ngModel]="policy().recordingAllowed" (ngModelChange)="updatePolicyField('recordingAllowed', $event)" />
+                </label>
+
+                <label class="switch-card">
+                  <div>
+                    <span class="switch-title">Recording Requires Admin</span>
+                    <span class="switch-desc">Restrict recording control to Admins</span>
+                  </div>
+                  <input type="checkbox" class="toggle-input" [ngModel]="policy().recordingRequiresAdmin" (ngModelChange)="updatePolicyField('recordingRequiresAdmin', $event)" />
+                </label>
+
+                <label class="switch-card">
+                  <div>
+                    <span class="switch-title">AI Transcription</span>
+                    <span class="switch-desc">Generate transcripts &amp; summaries</span>
+                  </div>
+                  <input type="checkbox" class="toggle-input" [ngModel]="policy().allowMeetingTranscription" (ngModelChange)="updatePolicyField('allowMeetingTranscription', $event)" />
+                </label>
+              </div>
+            </div>
+
+            <div class="subsection-box">
+              <div class="subsection-title">Capacity &amp; Retention Quotas</div>
+              <div class="limits-grid">
+                <div class="form-group">
+                  <label class="form-label" for="maxParticipantsInput">Max Participants</label>
+                  <input
+                    id="maxParticipantsInput"
+                    type="number"
+                    min="2"
+                    max="1000"
+                    class="form-input-control"
+                    [ngModel]="policy().maxParticipants"
+                    (ngModelChange)="updatePolicyField('maxParticipants', $event)" />
+                </div>
+
+                <div class="form-group">
+                  <label class="form-label" for="maxDurationInput">Max Meeting Duration (min)</label>
+                  <input
+                    id="maxDurationInput"
+                    type="number"
+                    min="15"
+                    max="1440"
+                    class="form-input-control"
+                    [ngModel]="policy().maxMeetingDurationMinutes"
+                    (ngModelChange)="updatePolicyField('maxMeetingDurationMinutes', $event)" />
+                </div>
+
+                <div class="form-group">
+                  <label class="form-label" for="retentionDaysInput">Recording Retention (days)</label>
+                  <input
+                    id="retentionDaysInput"
+                    type="number"
+                    min="0"
+                    max="3650"
+                    class="form-input-control"
+                    [ngModel]="policy().defaultRecordingRetentionDays"
+                    (ngModelChange)="updatePolicyField('defaultRecordingRetentionDays', $event)" />
+                </div>
+              </div>
+            </div>
+          </div>
+          }
+
+          <!-- Footer Navigation & Submit -->
+          <div class="create-group-actions">
+            <button type="button" class="btn-cancel" (click)="cancel()">Cancel</button>
+            <div class="footer-right-actions">
+              @if (activeTab() === 'basics') {
+              <button type="button" class="btn-secondary" (click)="setTab('members')">Next: Members &amp; Roles &rarr;</button>
+              } @else if (activeTab() === 'members') {
+              <button type="button" class="btn-secondary" (click)="setTab('permissions')">Next: Permissions &rarr;</button>
+              } @else if (activeTab() === 'permissions') {
+              <button type="button" class="btn-secondary" (click)="setTab('policies')">Next: Policies &rarr;</button>
+              }
+              <button
+                type="button"
+                class="btn-create"
+                [disabled]="!isReadyToCreate()"
+                (click)="createGroup()">
+                @if (isCreatingGroup()) {
+                <span class="btn-spinner"></span>
+                <span>Opening...</span>
+                } @else {
+                <span>Create Group Chat</span>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <line x1="5" y1="12" x2="19" y2="12" />
+                  <polyline points="12 5 19 12 12 19" />
+                </svg>
+                }
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- RIGHT: Live Reactive Preview & Schema Summary Rail -->
+      <aside class="preview-sidebar">
+        <div class="preview-card">
+          <div class="preview-card-top">
+            <span class="preview-label">LIVE GROUP PREVIEW</span>
+            <span class="visibility-pill" [class]="'vis-' + policy().defaultMeetingVisibility.toLowerCase()">
+              {{ policy().defaultMeetingVisibility }}
+            </span>
+          </div>
+
+          <div class="preview-identity">
+            <div class="preview-avatar" [ngStyle]="{ 'background': selectedColorTheme() }">
+              @if (groupAvatarUrl().trim()) {
+              <img [src]="groupAvatarUrl().trim()" alt="Group avatar" />
+              } @else {
+              {{ groupInitials() }}
+              }
+            </div>
+            <div class="preview-title-block">
+              <h3 class="preview-name">{{ groupName().trim() || 'Untitled Group Space' }}</h3>
+              <div class="preview-tags">
+                @if (departmentName()) {
+                <span class="preview-tag">{{ departmentName() }}</span>
+                }
+                <span class="preview-tag">Org {{ organizationCode() }}</span>
+              </div>
+            </div>
+          </div>
+
+          <p class="preview-desc">
+            {{ groupDescription().trim() || 'Add an optional description or pick a quick template to define your channel purpose.' }}
+          </p>
+
+          <!-- Live Stats -->
+          <div class="preview-stats-grid">
+            <div class="stat-tile">
+              <span class="stat-val">{{ totalMemberCount() }}</span>
+              <span class="stat-lbl">Members</span>
+            </div>
+            <div class="stat-tile">
+              <span class="stat-val">{{ adminCount() }}</span>
+              <span class="stat-lbl">Admins</span>
+            </div>
+            <div class="stat-tile">
+              <span class="stat-val">{{ moderatorCount() }}</span>
+              <span class="stat-lbl">Moderators</span>
+            </div>
+          </div>
+
+          <!-- Selected Members Strip -->
+          <div class="preview-summary-section">
+            <div class="summary-heading">Members in This Space</div>
+            <div class="avatar-stack-list">
+              <span class="mini-member-pill owner">
+                {{ user.firstName || 'You' }} (Admin)
+              </span>
+              @for (m of selectedMembers().slice(0, 5); track getMemberId(m)) {
+              <span class="mini-member-pill">
+                {{ getMemberName(m) }} &middot; {{ getMemberRole(getMemberId(m)) }}
+              </span>
+              }
+              @if (selectedMembers().length > 5) {
+              <span class="mini-member-pill more">+{{ selectedMembers().length - 5 }} more</span>
+              }
+            </div>
+          </div>
+
+          <!-- Governance Digest -->
+          <div class="preview-summary-section">
+            <div class="summary-heading">Policy &amp; Quota Summary</div>
+            <div class="digest-table">
+              <div class="digest-row">
+                <span>Posting Mode</span>
+                <strong>{{ conversationSettings().adminOnlyPost ? 'Admin-Only' : 'All Members' }}</strong>
+              </div>
+              <div class="digest-row">
+                <span>Meetings &amp; Lobby</span>
+                <strong>{{ permissions().canCreateMeeting ? 'Enabled' : 'Restricted' }} &middot; {{ policy().waitingRoomEnabled ? 'Lobby On' : 'Direct' }}</strong>
+              </div>
+              <div class="digest-row">
+                <span>Recording &amp; Retention</span>
+                <strong>{{ policy().recordingAllowed ? policy().defaultRecordingRetentionDays + ' days' : 'Disabled' }}</strong>
+              </div>
+              <div class="digest-row">
+                <span>Capacity Limit</span>
+                <strong>Up to {{ policy().maxParticipants }} users / {{ policy().maxMeetingDurationMinutes }}m</strong>
+              </div>
+              <div class="digest-row">
+                <span>Security Guard</span>
+                <strong>{{ policy().enforceMfa ? 'MFA + Auth' : (policy().requireAuthentication ? 'Org Auth Only' : 'Open Link') }}</strong>
+              </div>
+            </div>
+          </div>
+
+          <!-- Active Feature Pills -->
+          <div class="preview-summary-section">
+            <div class="summary-heading">Active Permissions &amp; Controls</div>
+            <div class="feature-pills">
+              <span class="feature-pill" [class.on]="conversationSettings().allowReactions">Reactions</span>
+              <span class="feature-pill" [class.on]="conversationSettings().allowPinning">Pinning</span>
+              <span class="feature-pill" [class.on]="permissions().canCreateMeeting">Meetings</span>
+              <span class="feature-pill" [class.on]="policy().screenSharingAllowed">Screen Share</span>
+              <span class="feature-pill" [class.on]="policy().allowMeetingTranscription">AI Transcripts</span>
+              <span class="feature-pill" [class.on]="policy().allowExternalParticipants">External Users</span>
+            </div>
+          </div>
+
+          <!-- Readiness Checklist -->
+          <div class="readiness-box">
+            <div class="summary-heading">Launch Readiness</div>
+            <div class="check-item" [class.done]="groupName().trim().length > 0" (click)="setTab('basics')">
+              <span class="check-dot">{{ groupName().trim() ? '&#10003;' : '1' }}</span>
+              <span>Group name provided</span>
+            </div>
+            <div class="check-item" [class.done]="selectedMembers().length > 0" (click)="setTab('members')">
+              <span class="check-dot">{{ selectedMembers().length > 0 ? '&#10003;' : '2' }}</span>
+              <span>At least 1 member selected</span>
+            </div>
+            <div class="check-item done" (click)="setTab('policies')">
+              <span class="check-dot">&#10003;</span>
+              <span>Permissions &amp; policies configured</span>
+            </div>
+          </div>
+        </div>
+      </aside>
+    </div>
+  </div>
+</div>

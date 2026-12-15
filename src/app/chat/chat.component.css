@@ -198,6 +198,276 @@
     transition: var(--teams-transition);
 }
 
+.search-input.has-trailing {
+    padding-right: 34px;
+}
+
+.search-clear-btn {
+    position: absolute;
+    right: 8px;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    border: none;
+    background: var(--teams-hover, #f0f4f9);
+    color: var(--teams-text-secondary, #4b5563);
+    font-size: 15px;
+    line-height: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+
+.search-clear-btn:hover {
+    background: rgba(91, 95, 199, 0.15);
+    color: var(--teams-primary, #5b5fc7);
+}
+
+.sidebar-search-spinner {
+    position: absolute;
+    right: 10px;
+    width: 15px;
+    height: 15px;
+    border: 2px solid rgba(91, 95, 199, 0.2);
+    border-top-color: var(--teams-primary, #5b5fc7);
+    border-radius: 50%;
+    animation: sidebarSearchSpin 0.75s linear infinite;
+}
+
+.sidebar-search-spinner.lg {
+    position: static;
+    width: 18px;
+    height: 18px;
+}
+
+@keyframes sidebarSearchSpin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+/* Polished Sidebar Search Dropdown */
+.sidebar-search-dropdown {
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 0;
+    right: 0;
+    z-index: 1050;
+    background: var(--teams-bg-main, #ffffff);
+    border: 1px solid var(--teams-border, #e2e8f0);
+    border-radius: 14px;
+    box-shadow: 0 14px 34px rgba(15, 23, 42, 0.16), 0 4px 12px rgba(15, 23, 42, 0.08);
+    overflow: hidden;
+    animation: sidebarDropdownSlide 0.16s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes sidebarDropdownSlide {
+    from {
+        opacity: 0;
+        transform: translateY(-6px) scale(0.985);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}
+
+.sidebar-search-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--teams-border, #e5e7eb);
+    background: var(--teams-bg-sidebar, #f8fafc);
+}
+
+.sidebar-search-title {
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--teams-text-muted, #64748b);
+}
+
+.sidebar-search-count {
+    font-size: 11px;
+    font-weight: 600;
+    padding: 1px 8px;
+    border-radius: 999px;
+    background: var(--teams-primary-light, rgba(91, 95, 199, 0.12));
+    color: var(--teams-primary, #5b5fc7);
+}
+
+.sidebar-search-list {
+    max-height: 310px;
+    overflow-y: auto;
+    padding: 6px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.sidebar-search-list::-webkit-scrollbar {
+    width: 5px;
+}
+
+.sidebar-search-list::-webkit-scrollbar-thumb {
+    background: var(--teams-border, #cbd5e1);
+    border-radius: 4px;
+}
+
+.sidebar-search-option {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 10px;
+    border: none;
+    border-left: 3px solid transparent;
+    border-radius: 10px;
+    background: transparent;
+    text-align: left;
+    cursor: pointer;
+    transition: background-color 0.14s ease, border-color 0.14s ease;
+}
+
+.sidebar-search-option:hover,
+.sidebar-search-option.is-active {
+    background-color: var(--teams-hover, #f0f4f9);
+    border-left-color: var(--teams-primary, #5b5fc7);
+}
+
+.search-option-avatar {
+    position: relative;
+    width: 36px;
+    height: 36px;
+    flex-shrink: 0;
+}
+
+.search-option-avatar .avatar,
+.search-option-avatar .avatar-img {
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    object-fit: cover;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 13px;
+    font-weight: 700;
+    color: #ffffff;
+}
+
+.search-avatar-fallback.is-group {
+    border-radius: 10px;
+}
+
+.search-presence-dot {
+    position: absolute;
+    right: -1px;
+    bottom: -1px;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    border: 2px solid var(--teams-bg-main, #ffffff);
+    background: #9ca3af;
+}
+
+.search-presence-dot.status-online {
+    background: #10b981;
+}
+
+.search-presence-dot.status-busy {
+    background: #ef4444;
+}
+
+.search-option-body {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.search-option-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+}
+
+.search-option-name {
+    font-size: 13.5px;
+    font-weight: 600;
+    color: var(--teams-text-primary, #1e293b);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.search-type-pill {
+    flex-shrink: 0;
+    padding: 1px 7px;
+    border-radius: 999px;
+    font-size: 10px;
+    font-weight: 700;
+    background: var(--teams-primary-light, rgba(91, 95, 199, 0.1));
+    color: var(--teams-primary, #5b5fc7);
+}
+
+.search-type-pill.group {
+    background: rgba(16, 185, 129, 0.12);
+    color: #059669;
+}
+
+.search-option-sub {
+    font-size: 11.5px;
+    color: var(--teams-text-muted, #64748b);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.search-option-arrow {
+    width: 15px;
+    height: 15px;
+    color: var(--teams-primary, #5b5fc7);
+    opacity: 0;
+    transform: translateX(-3px);
+    transition: opacity 0.14s ease, transform 0.14s ease;
+    flex-shrink: 0;
+}
+
+.sidebar-search-option:hover .search-option-arrow,
+.sidebar-search-option.is-active .search-option-arrow {
+    opacity: 1;
+    transform: translateX(0);
+}
+
+.sidebar-search-state {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    padding: 22px 14px;
+    font-size: 12.5px;
+    color: var(--teams-text-muted, #64748b);
+}
+
+.sidebar-search-state.empty {
+    flex-direction: column;
+    gap: 6px;
+    text-align: center;
+}
+
+.sidebar-search-state.empty svg {
+    width: 24px;
+    height: 24px;
+    opacity: 0.45;
+}
+
 .search-input:focus {
     outline: none;
     border-color: var(--teams-primary);

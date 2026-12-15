@@ -142,41 +142,106 @@
                 }
 
                 <!-- Search Bar -->
-                <div class="search-container position-relative mt-3 mb-2">
+                <div #sidebarSearchContainer class="search-container position-relative mt-3 mb-2">
                     <div class="search-input-wrapper">
                         <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                             <circle cx="11" cy="11" r="8" />
                             <path d="M21 21l-4.35-4.35" />
                         </svg>
-                        <input type="text" class="search-input" placeholder="Search conversations..."
-                            [(ngModel)]="searchQuery" (input)="onSearch()" />
+                        <input
+                            type="text"
+                            class="search-input has-trailing"
+                            placeholder="Search people or groups..."
+                            [(ngModel)]="searchQuery"
+                            (input)="onSearch()"
+                            (focus)="onSearchFocus()"
+                            (keydown)="onSidebarSearchKeyDown($event)" />
+                        @if (isSearching) {
+                        <span class="sidebar-search-spinner" aria-label="Searching"></span>
+                        } @else if (searchQuery.length > 0) {
+                        <button
+                            type="button"
+                            class="search-clear-btn"
+                            (click)="clearSidebarSearch()"
+                            title="Clear search"
+                            aria-label="Clear search">
+                            &times;
+                        </button>
+                        }
                     </div>
+
                     <!-- Search Results Dropdown -->
-                    @if (chatService.searchResults().length > 0 && searchQuery.length >= 2) {
-                    <div class="search-results-dropdown position-absolute w-100 shadow rounded mt-1"
-                        style="z-index: 1000; max-height: 300px; overflow-y: auto;">
-                        <div class="list-group">
-                            @for (result of chatService.searchResults(); track (result.group?.id || result.user?.id || $index)) {
+                    @if (isSidebarSearchOpen && searchQuery.trim().length >= 2) {
+                    <div class="sidebar-search-dropdown">
+                        <div class="sidebar-search-header">
+                            <span class="sidebar-search-title">
+                                {{ isSearching ? 'Searching...' : 'Search Results' }}
+                            </span>
+                            @if (!isSearching && chatService.searchResults().length > 0) {
+                            <span class="sidebar-search-count">{{ chatService.searchResults().length }} found</span>
+                            }
+                        </div>
+
+                        @if (isSearching && chatService.searchResults().length === 0) {
+                        <div class="sidebar-search-state">
+                            <span class="sidebar-search-spinner lg"></span>
+                            <span>Finding people &amp; groups...</span>
+                        </div>
+                        } @else if (chatService.searchResults().length === 0) {
+                        <div class="sidebar-search-state empty">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                                <circle cx="11" cy="11" r="8" />
+                                <path d="M21 21l-4.35-4.35" />
+                            </svg>
+                            <span>No matches for "{{ searchQuery.trim() }}"</span>
+                        </div>
+                        } @else {
+                        <div class="sidebar-search-list">
+                            @for (result of chatService.searchResults(); track (result.group?.id || result.user?.id || $index); let idx = $index) {
+                            @let isGroupItem = !!result.group;
                             @let itemAvatar = result.group ? result.group.avatar : result.user?.avatar;
-                            @let itemName = result.group ? result.group.title : ((result.user?.firstName || '') + ' ' + (result.user?.lastName || '')).trim() || result.user?.username || result.user?.email || 'Unknown';
-                            <button type="button"
-                                class="list-group-item list-group-item-action d-flex align-items-center"
+                            @let itemName = result.group ? (result.group.title || 'Group') : (((result.user?.firstName || '') + ' ' + (result.user?.lastName || '')).trim() || result.user?.username || result.user?.email || 'Unknown');
+                            @let itemSubtext = result.group ? ((result.group.memberCount || result.group.participants?.length || 0) > 0 ? (result.group.memberCount || result.group.participants?.length) + ' members' : 'Group space') : (result.user?.email || result.user?.username || 'Workspace member');
+                            @let itemStatus = result.user ? getNormalizedStatus(result.user.status || 'offline') : '';
+                            <button
+                                type="button"
+                                class="sidebar-search-option"
+                                [class.is-active]="sidebarSearchSelectedIndex === idx"
+                                (mousemove)="sidebarSearchSelectedIndex = idx"
                                 (click)="startConversation(result.group || result.user)">
-                                <div class="avatar-container me-2">
+                                <div class="search-option-avatar">
                                     @if (itemAvatar && !failedAvatars.has(itemAvatar)) {
                                     <img [src]="itemAvatar" (error)="onAvatarError(itemAvatar)"
-                                        class="avatar avatar-img" style="width: 32px; height: 32px;" alt="avatar" />
+                                        class="avatar avatar-img" alt="avatar" />
                                     } @else {
-                                    <div class="avatar" style="width: 32px; height: 32px; font-size: 14px;"
+                                    <div class="avatar search-avatar-fallback"
+                                        [class.is-group]="isGroupItem"
                                         [ngStyle]="{ 'background-color': getColorFromName(itemName, '') }">
                                         {{ getUserInitiaLetter(itemName, '') }}
                                     </div>
                                     }
+                                    @if (!isGroupItem) {
+                                    <span class="search-presence-dot" [ngClass]="'status-' + itemStatus"></span>
+                                    }
                                 </div>
-                                <span>{{ itemName }}</span>
+
+                                <div class="search-option-body">
+                                    <div class="search-option-top">
+                                        <span class="search-option-name">{{ itemName }}</span>
+                                        <span class="search-type-pill" [class.group]="isGroupItem">
+                                            {{ isGroupItem ? 'Group' : 'Direct' }}
+                                        </span>
+                                    </div>
+                                    <div class="search-option-sub">{{ itemSubtext }}</div>
+                                </div>
+
+                                <svg class="search-option-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                    <polyline points="9 18 15 12 9 6" />
+                                </svg>
                             </button>
                             }
                         </div>
+                        }
                     </div>
                     }
                 </div>
@@ -284,8 +349,8 @@
                             <span class="space-count-badge">{{ groupConversations.length }}</span>
                             }
                         </div>
-                        <button class="section-add-btn" title="Create or find a space"
-                            (click)="openNewChatPopupWithMode('create-group', $event)">
+                        <button class="section-add-btn" title="Create group"
+                            (click)="openCreateGroupPage($event)">
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                                 <path d="M12 5v14M5 12h14" />
                             </svg>
@@ -345,25 +410,14 @@
                     <div class="popup-header">
                         <div class="header-title-wrapper">
                             <div class="header-icon">
-                                @if (popupMode === 'new-chat') {
                                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                                     <path
                                         d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" />
                                 </svg>
-                                } @else {
-                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                                    <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
-                                    <circle cx="9" cy="7" r="4" />
-                                    <path d="M23 21v-2a4 4 0 0 0-3-3.87" />
-                                    <path d="M16 3.13a4 4 0 0 1 0 7.75" />
-                                </svg>
-                                }
                             </div>
                             <div>
-                                <h3 class="popup-title">{{ popupMode === 'new-chat' ? 'New Conversation' : 'Create Group
-                                    Chat' }}</h3>
-                                <p class="popup-subtitle">{{ popupMode === 'new-chat' ? 'Start a direct message with a
-                                    coworker' : 'Collaborate with multiple team members' }}</p>
+                                <h3 class="popup-title">New Conversation</h3>
+                                <p class="popup-subtitle">Start a direct message with a coworker</p>
                             </div>
                         </div>
                         <button class="popup-close-btn" (click)="closeNewChatPopup()" title="Close">
@@ -374,30 +428,6 @@
                     </div>
 
                     <div class="popup-body">
-                        <!-- Mode Toggle Pill Switcher -->
-                        <div class="popup-mode-toggle">
-                            <button class="mode-toggle-btn" [class.active]="popupMode === 'new-chat'"
-                                (click)="popupMode = 'new-chat'; searchQuery = ''; memberSearchQuery = ''">
-                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                                    <path
-                                        d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" />
-                                </svg>
-                                Direct Message
-                            </button>
-                            <button class="mode-toggle-btn" [class.active]="popupMode === 'create-group'"
-                                (click)="popupMode = 'create-group'; searchQuery = ''; memberSearchQuery = ''">
-                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                                    <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
-                                    <circle cx="9" cy="7" r="4" />
-                                    <path d="M23 21v-2a4 4 0 0 0-3-3.87" />
-                                    <path d="M16 3.13a4 4 0 0 1 0 7.75" />
-                                </svg>
-                                Group Chat
-                            </button>
-                        </div>
-
-                        <!-- New Chat Mode -->
-                        @if (popupMode === 'new-chat') {
                         <!-- Search Input -->
                         <div class="popup-search-wrapper">
                             <svg class="popup-search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"
@@ -467,81 +497,6 @@
                                 </svg>
                             </div>
                             <p>Search across your workspace to start chatting instantly</p>
-                    </div>
-                    }
-                    }
-
-                    <!-- Create Group Mode -->
-                    @if (popupMode === 'create-group') {
-                    <div class="create-group-form">
-                        <!-- Group Name -->
-                        <div class="form-group">
-                            <label class="form-label">
-                                <span>Group Name</span>
-                                <span class="required-star">*</span>
-                            </label>
-                            <div class="group-name-input-wrapper">
-                                <div class="group-name-icon">
-                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                                        <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
-                                        <circle cx="9" cy="7" r="4" />
-                                    </svg>
-                                </div>
-                                <input type="text" class="group-name-input" [(ngModel)]="newGroupName"
-                                    placeholder="e.g. Q3 Roadmap Planning, Design Sync..." autofocus />
-                            </div>
-                        </div>
-
-                        <!-- Add Members Search with Reusable Autocomplete -->
-                        <div class="form-group">
-                            <label class="form-label">
-                                <span>Add Members</span>
-                                <span class="required-star">*</span>
-                                @if (newGroupMembers.length > 0) {
-                                <span class="member-count-badge">{{ newGroupMembers.length }} selected</span>
-                                }
-                            </label>
-
-                            <app-multi-user-autocomplete placeholder="Search & select multiple users..."
-                                [selectedUsers]="newGroupMembers" [searchResults]="memberSearchResults"
-                                [isLoading]="chatService.isLoading()" [currentUserId]="currentUserId"
-                                (searchChange)="onMemberSearch($event)"
-                                (selectedUsersChange)="onSelectedMembersChange($event)">
-                            </app-multi-user-autocomplete>
-                        </div>
-
-                        <!-- Group Info Summary / Tips -->
-                        <div class="group-info-card">
-                            <div class="info-card-icon">
-                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                                    <circle cx="12" cy="12" r="10" />
-                                    <line x1="12" y1="16" x2="12" y2="16" />
-                                    <line x1="12" y1="8" x2="12.01" y2="8" />
-                                </svg>
-                            </div>
-                            <div class="info-card-text">
-                                <span>You (<strong>{{ user.firstName }}</strong>) will be added as group admin
-                                    automatically.</span>
-                            </div>
-                        </div>
-
-                        <div class="create-group-actions">
-                            <button class="btn-cancel" (click)="closeNewChatPopup()">Cancel</button>
-                            <button class="btn-create"
-                                [disabled]="!newGroupName.trim() || newGroupMembers.length === 0 || isCreatingGroup"
-                                (click)="createGroup()">
-                                @if (isCreatingGroup) {
-                                <span class="btn-spinner"></span>
-                                <span>Creating...</span>
-                                } @else {
-                                <span>Create Group</span>
-                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                                    <line x1="5" y1="12" x2="19" y2="12" />
-                                    <polyline points="12 5 19 12 12 19" />
-                                </svg>
-                                }
-                            </button>
-                        </div>
                     </div>
                     }
                 </div>
