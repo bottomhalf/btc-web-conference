@@ -13,7 +13,7 @@ import { PagedResponse, SessionUser } from '../../models/model';
 import { User } from '../../models/chat.model';
 import { GlobalSearchComponent } from "../../components/global-search/global-search.component";
 import { ChatService } from '../../chat/chat.service';
-import { IdbInspectorPage } from '../../models/constant';
+import { IdbInspectorPage, ProfilePage } from '../../models/constant';
 import { hasIdbInspectorAccess } from '../../providers/auth.guard';
 
 @Component({
@@ -55,6 +55,16 @@ export class HeaderComponent {
 
     constructor() {
         this.user = this.localService.getUser();
+        this.localService.userChanged$.subscribe(updated => {
+            this.user = updated || this.localService.getUser();
+        });
+    }
+
+    openMyProfile(): void {
+        this.showStatusPopover = false;
+        this.editingStatusMessage = false;
+        document.removeEventListener('click', this.popoverCloseHandler);
+        this.router.navigate([`/${ProfilePage}`]);
     }
 
     // ===== Navigate to Create Group Page =====

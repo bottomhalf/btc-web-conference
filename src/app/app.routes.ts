@@ -105,6 +105,11 @@ export const routes: Routes = [
           import('./monitor-dashboard/monitor-dashboard.component').then(c => c.MonitorDashboardComponent),
       },
       {
+        path: 'profile',
+        loadComponent: () =>
+          import('./profile/profile.component').then(c => c.ProfileComponent),
+      },
+      {
         path: 'manage',
         loadComponent: () =>
           import('./manage/manage.component').then(c => c.ManageComponent),

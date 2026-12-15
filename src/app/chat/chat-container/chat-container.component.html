@@ -51,7 +51,9 @@
                 }
             </div>
             <div class="chat-user-info text-truncate">
-                <span class="chat-user-name">
+                <span class="chat-user-name chat-user-name-clickable" role="button" tabindex="0"
+                    [title]="ws.currentConversation().conversationType === 'group' ? 'View group & member details' : 'View user profile details'"
+                    (click)="openPeerProfilePanel()" (keydown.enter)="openPeerProfilePanel()">
                     {{ getConversationName(ws.currentConversation()) }}
                 </span>
                 @if (ws.currentConversation().conversationType === 'group') {
@@ -325,6 +327,7 @@
     </header>
     }
 
+    @if (!showUserProfilePanel()) {
     <!-- Messages Container -->
     <div class="messages-container" #messagesContainer (scroll)="onScroll($event)">
         @if (!chatService.isMessagesLoading() && ws.currentConversation()) {
@@ -643,6 +646,196 @@
         </div>
         } -->
     </div>
+    } @else {
+    <!-- Peer User / Group Detail Container -->
+    <div class="peer-profile-container">
+        @let profile = selectedProfileDetail();
+        <div class="peer-profile-topbar">
+            <div class="peer-profile-topbar-left">
+                <span class="peer-profile-kicker">
+                    {{ profile?.['isGroup'] ? 'Group Space Profile' : 'User Profile Details' }}
+                </span>
+                @if (isLoadingProfileDetail()) {
+                <span class="peer-profile-sync-badge">Syncing directory details...</span>
+                }
+            </div>
+            <button type="button" class="peer-profile-close-btn" (click)="closePeerProfilePanel()"
+                title="Close profile &amp; return to messages" aria-label="Close user details">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" width="18" height="18">
+                    <line x1="18" y1="6" x2="6" y2="18" />
+                    <line x1="6" y1="6" x2="18" y2="18" />
+                </svg>
+            </button>
+        </div>
+
+        @if (profile) {
+        <div class="peer-profile-card">
+            <!-- Hero Header -->
+            <div class="peer-profile-hero">
+                <div class="peer-profile-avatar-wrap">
+                    @if (profile['avatar'] && !failedAvatars.has(profile['avatar'])) {
+                    <img [src]="profile['avatar']" (error)="onAvatarError(profile['avatar'])"
+                        class="peer-profile-avatar img" alt="Profile avatar" />
+                    } @else {
+                    <div class="peer-profile-avatar"
+                        [ngStyle]="{ 'background-color': getColorFromName(profile['fullName'] || profile['title'] || 'U', '') }">
+                        {{ getUserInitiaLetter(profile['firstName'] || profile['title'] || profile['fullName'] || 'U', profile['lastName'] || '') }}
+                    </div>
+                    }
+                </div>
+
+                <div class="peer-profile-identity">
+                    <h3 class="peer-profile-title">{{ profile['isGroup'] ? profile['title'] : profile['fullName'] }}</h3>
+                    <p class="peer-profile-subtitle">
+                        @if (profile['isGroup']) {
+                        {{ profile['description'] || 'Group conversation workspace' }}
+                        } @else {
+                        {{ profile['designation'] || profile['role'] || 'Workspace Member' }}
+                        @if (profile['username']) {
+                        &middot; &#64;{{ profile['username'] }}
+                        }
+                        }
+                    </p>
+                    <div class="peer-profile-badges">
+                        @if (!profile['isGroup']) {
+                        <span class="profile-pill status" [ngClass]="'status-' + getNormalizedStatus(profile['status'])">
+                            {{ getDirectUserStatusLabel(ws.currentConversation()) }}
+                        </span>
+                        @if (profile['isOrganizationAdmin']) {
+                        <span class="profile-pill admin">Org Admin</span>
+                        }
+                        <span class="profile-pill" [class.active]="profile['isActive'] !== false">
+                            {{ profile['isActive'] !== false ? 'Active Account' : 'Inactive' }}
+                        </span>
+                        } @else {
+                        <span class="profile-pill admin">{{ profile['memberCount'] || 0 }} Members</span>
+                        }
+                    </div>
+                </div>
+            </div>
+
+            @if (!profile['isGroup']) {
+            <!-- Primary User Identity & Organization Grid -->
+            <div class="peer-profile-section">
+                <h5 class="peer-profile-section-title">Account &amp; Organization Information</h5>
+                <div class="peer-profile-grid">
+                    <div class="profile-info-tile">
+                        <span class="info-tile-label">User ID</span>
+                        <span class="info-tile-val font-monospace">{{ profile['userId'] || '-' }}</span>
+                    </div>
+                    <div class="profile-info-tile">
+                        <span class="info-tile-label">Directory / Employee Code</span>
+                        <span class="info-tile-val font-monospace">{{ profile['employeeCode'] || profile['id'] || '-' }}</span>
+                    </div>
+                    <div class="profile-info-tile">
+                        <span class="info-tile-label">Organization ID</span>
+                        <span class="info-tile-val">{{ profile['organizationId'] || 'Not assigned' }}</span>
+                    </div>
+                    <div class="profile-info-tile">
+                        <span class="info-tile-label">Organization Email</span>
+                        <span class="info-tile-val">{{ profile['email'] || '-' }}</span>
+                    </div>
+                    <div class="profile-info-tile">
+                        <span class="info-tile-label">Username</span>
+                        <span class="info-tile-val">{{ profile['username'] || '-' }}</span>
+                    </div>
+                    <div class="profile-info-tile">
+                        <span class="info-tile-label">Mobile Number</span>
+                        <span class="info-tile-val">{{ profile['mobile'] || 'Not provided' }}</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Employment & Location Section -->
+            <div class="peer-profile-section">
+                <h5 class="peer-profile-section-title">Employment &amp; Location</h5>
+                <div class="peer-profile-grid">
+                    <div class="profile-info-tile">
+                        <span class="info-tile-label">Designation</span>
+                        <span class="info-tile-val">{{ profile['designation'] || 'Team Member' }}</span>
+                    </div>
+                    <div class="profile-info-tile">
+                        <span class="info-tile-label">Department ID</span>
+                        <span class="info-tile-val">{{ profile['departmentId'] || 'General' }}</span>
+                    </div>
+                    <div class="profile-info-tile">
+                        <span class="info-tile-label">Employment Type</span>
+                        <span class="info-tile-val">{{ profile['employmentType'] || 'Standard' }}</span>
+                    </div>
+                    <div class="profile-info-tile">
+                        <span class="info-tile-label">Joining Date</span>
+                        <span class="info-tile-val">{{ profile['joiningDate'] || '-' }}</span>
+                    </div>
+                    <div class="profile-info-tile">
+                        <span class="info-tile-label">Alternate Number</span>
+                        <span class="info-tile-val">{{ profile['alternateNumber'] || '-' }}</span>
+                    </div>
+                    <div class="profile-info-tile">
+                        <span class="info-tile-label">Location</span>
+                        <span class="info-tile-val">
+                            {{ (profile['city'] || profile['state'] || profile['country']) ? ((profile['city'] || '') + (profile['state'] ? (profile['city'] ? ', ' : '') + profile['state'] : '') + (profile['country'] ? ((profile['city'] || profile['state']) ? ', ' : '') + profile['country'] : '')) : 'Not specified' }}
+                        </span>
+                    </div>
+                </div>
+            </div>
+            } @else {
+            <!-- Group Details & Clickable Member Directory -->
+            <div class="peer-profile-section">
+                <h5 class="peer-profile-section-title">Space Overview</h5>
+                <div class="peer-profile-grid">
+                    <div class="profile-info-tile">
+                        <span class="info-tile-label">Conversation ID</span>
+                        <span class="info-tile-val font-monospace">{{ profile['id'] }}</span>
+                    </div>
+                    <div class="profile-info-tile">
+                        <span class="info-tile-label">Organization ID</span>
+                        <span class="info-tile-val">{{ profile['organizationId'] || 'Workspace' }}</span>
+                    </div>
+                    <div class="profile-info-tile">
+                        <span class="info-tile-label">Total Members</span>
+                        <span class="info-tile-val">{{ profile['memberCount'] }}</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="peer-profile-section">
+                <h5 class="peer-profile-section-title">Members (click a member to view profile)</h5>
+                <div class="peer-group-members">
+                    @for (p of profile['participants']; track p.userId) {
+                    <button type="button" class="peer-group-member-row" (click)="openPeerProfilePanel(p)">
+                        <div class="peer-member-avatar"
+                            [ngStyle]="{ 'background-color': getColorFromName(p.firstName, p.lastName) }">
+                            {{ getUserInitiaLetter(p.firstName, p.lastName) }}
+                        </div>
+                        <div class="peer-member-meta">
+                            <span class="peer-member-name">{{ p.firstName }} {{ p.lastName }}</span>
+                            <span class="peer-member-email">{{ p.email || p.userId }}</span>
+                        </div>
+                        <span class="profile-pill">{{ (p.role || 'MEMBER') | uppercase }}</span>
+                    </button>
+                    }
+                </div>
+            </div>
+            }
+
+            <!-- Quick Actions Footer -->
+            <div class="peer-profile-actions">
+                <button type="button" class="btn-modal-action btn-modal-cancel" (click)="closePeerProfilePanel()">
+                    Back to Messages
+                </button>
+                <div class="d-flex align-items-center gap-2">
+                    <button type="button" class="btn-modal-action btn-modal-call" (click)="closePeerProfilePanel(); startAudioCall()">
+                        <i class="fa-solid fa-phone me-1"></i> Audio Call
+                    </button>
+                    <button type="button" class="btn-modal-action btn-modal-join" (click)="closePeerProfilePanel(); joinMeeting()">
+                        <i class="fa-solid fa-video me-1"></i> Video Meeting
+                    </button>
+                </div>
+            </div>
+        </div>
+        }
+    </div>
+    }
 
     <!-- Message Input Area -->
     <div class="message-input-container position-relative">

@@ -75,6 +75,17 @@
     padding: 8px 4px 10px 4px;
     margin-bottom: 4px;
     border-bottom: 1px solid var(--sidebar-divider);
+    border-radius: 8px;
+    cursor: pointer;
+    transition: var(--transition-smooth);
+}
+
+.user-profile-section:hover {
+    background: var(--sidebar-hover-bg);
+}
+
+.user-profile-section:hover .profile-avatar {
+    transform: scale(1.06);
 }
 
 .profile-avatar {
@@ -92,6 +103,7 @@
     position: relative;
     box-shadow: 0 2px 8px rgba(99, 102, 241, 0.3);
     margin-bottom: 4px;
+    transition: var(--transition-smooth);
 }
 
 .profile-status {
@@ -156,7 +168,13 @@
     flex-direction: column;
     gap: 2px;
     padding: 4px 2px;
-    overflow: hidden;
+    overflow-y: auto;
+    overflow-x: hidden;
+    scrollbar-width: none;
+}
+
+.nav-section::-webkit-scrollbar {
+    display: none;
 }
 
 /* Nav Item */

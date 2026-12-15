@@ -1,4 +1,5 @@
 import { Injectable } from '@angular/core';
+import { Subject } from 'rxjs';
 import { BTCUSer, LoginDetailKey } from '../../models/constant';
 import { LoginDetail, SessionUser } from '../../models/model';
 
@@ -6,11 +7,13 @@ import { LoginDetail, SessionUser } from '../../models/model';
   providedIn: 'root'
 })
 export class LocalService {
+  readonly userChanged$ = new Subject<SessionUser>();
 
   constructor() { }
 
   setUser(user: SessionUser) {
     localStorage.setItem(BTCUSer, JSON.stringify(user));
+    this.userChanged$.next(this.getUser());
   }
 
   private readSessionLoginDetail(): LoginDetail | null {
@@ -45,6 +48,7 @@ export class LocalService {
       isLogin: detail.isLogin ?? true,
     };
     sessionStorage.setItem(LoginDetailKey, JSON.stringify(sanitized));
+    this.userChanged$.next(this.getUser());
   }
 
   getLoginDetail(): LoginDetail | null {

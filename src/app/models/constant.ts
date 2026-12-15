@@ -39,5 +39,6 @@ export const ChatPage = "btc/chat";
 export const CalendarPage = "btc/calendar";
 export const LandingPage = "home";
 export const MonitorDashboard = "btc/monitor-dashboard";
+export const ProfilePage = "btc/profile";
 export const ManagePage = "btc/manage";
 export const IdbInspectorPage = "btc/idb-inspector";

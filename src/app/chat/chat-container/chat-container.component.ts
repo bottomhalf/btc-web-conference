@@ -26,6 +26,7 @@ import { ResponseModel, SessionUser } from '../../models/model';
 import { CallType } from '../../models/conference_call/call_model';
 import { ViewPortService } from '../../providers/services/view-port.service';
 import { NotificationService } from '../../notifications/services/notification.service';
+import { HttpService } from '../../providers/services/http.service';
 
 @Component({
     selector: 'app-chat-container',
@@ -48,6 +49,7 @@ export class ChatContainerComponent implements AfterViewChecked {
     private initiateAudioCallService = inject(InitiateAudioCallService);
     private notifyGroupCreatedService = inject(NotifyGroupCreatedService);
     private notificationService = inject(NotificationService);
+    private httpService = inject(HttpService);
     private httpClient = inject(HttpClient);
 
     // User data
@@ -103,6 +105,11 @@ export class ChatContainerComponent implements AfterViewChecked {
     // Emoji Picker state & categories
     showEmojiPicker = signal<boolean>(false);
     selectedEmojiCategory = signal<string>('smileys');
+
+    // Peer / Conversation Profile View state (replaces messages container when active)
+    showUserProfilePanel = signal<boolean>(false);
+    isLoadingProfileDetail = signal<boolean>(false);
+    selectedProfileDetail = signal<Record<string, any> | null>(null);
     readonly isMobileView = inject(ViewPortService).isMobileView;
     readonly emojiCategories = [
         {
@@ -362,6 +369,8 @@ export class ChatContainerComponent implements AfterViewChecked {
         effect(
             () => {
                 const conversation = this.ws.currentConversation();
+                this.showUserProfilePanel.set(false);
+                this.selectedProfileDetail.set(null);
                 if (conversation && (conversation.id || conversation.conversationId)) {
                     // Reset page index and load first page of messages
                     this.pageIndex = 1;
@@ -1512,6 +1521,116 @@ export class ChatContainerComponent implements AfterViewChecked {
                 this.shouldPreserveScrollPosition = true;
             }
         });
+    }
+
+    openPeerProfilePanel(explicitParticipant?: Participant): void {
+        const conv = this.ws.currentConversation();
+        if (!conv) return;
+
+        const isGroup = (conv.conversationType || conv.type || '').toLowerCase() === 'group';
+        if (isGroup && !explicitParticipant) {
+            this.selectedProfileDetail.set({
+                isGroup: true,
+                id: conv.id || conv.conversationId || '-',
+                title: this.getConversationName(conv),
+                description: conv.description || '',
+                avatar: conv.avatar || '',
+                organizationId: conv.organizationId ?? this.local.getLoginDetail()?.organizationId ?? null,
+                memberCount: conv.memberCount || conv.participants?.length || 0,
+                participants: conv.participants || []
+            });
+            this.showUserProfilePanel.set(true);
+            return;
+        }
+
+        const targetParticipant =
+            explicitParticipant ||
+            (conv.participants || []).find(p => p && p.userId !== this.currentUserId) ||
+            conv.participants?.[0];
+
+        const fallbackName = targetParticipant
+            ? `${targetParticipant.firstName || ''} ${targetParticipant.lastName || ''}`.trim() || targetParticipant.username || targetParticipant.email || this.getConversationName(conv)
+            : this.getConversationName(conv);
+        const peerLookupId = String(targetParticipant?.userId || '').trim();
+        const sessionOrgId = this.local.getLoginDetail()?.organizationId ?? this.user?.organizationId ?? null;
+
+        this.selectedProfileDetail.set({
+            isGroup: false,
+            id: peerLookupId || conv.id || '-',
+            userId: peerLookupId || '-',
+            employeeCode: peerLookupId || '',
+            organizationId: sessionOrgId,
+            fullName: fallbackName,
+            firstName: targetParticipant?.firstName || '',
+            lastName: targetParticipant?.lastName || '',
+            username: targetParticipant?.username || '',
+            email: targetParticipant?.email || '',
+            avatar: targetParticipant?.avatar || this.getConversationAvatar(conv) || '',
+            status: targetParticipant?.status || this.getDirectUserStatus(conv) || 'offline',
+            role: targetParticipant?.role || 'Member',
+            joinedAt: targetParticipant?.joinedAt || null,
+            mobile: '',
+            alternateNumber: '',
+            designation: '',
+            departmentId: null,
+            employmentType: '',
+            joiningDate: '',
+            city: '',
+            state: '',
+            country: '',
+            isOrganizationAdmin: false,
+            isActive: true
+        });
+        this.showUserProfilePanel.set(true);
+
+        if (!peerLookupId) return;
+
+        this.isLoadingProfileDetail.set(true);
+        this.httpService.get(`user/by-user-id/${encodeURIComponent(peerLookupId)}`).then((res: any) => {
+            this.isLoadingProfileDetail.set(false);
+            const serverUser = res?.responseBody && typeof res.responseBody === 'object' ? res.responseBody : null;
+            if (!serverUser) return;
+
+            const current = this.selectedProfileDetail() || {};
+            const resolvedFullName = `${serverUser.firstName || current['firstName'] || ''} ${serverUser.lastName || current['lastName'] || ''}`.trim()
+                || serverUser.username
+                || current['fullName'];
+
+            this.selectedProfileDetail.set({
+                ...current,
+                id: serverUser.id || current['id'],
+                userId: serverUser.userId ?? current['userId'],
+                employeeCode: serverUser.employeeCode || serverUser.id || current['employeeCode'],
+                organizationId: serverUser.organizationId ?? current['organizationId'],
+                fullName: resolvedFullName,
+                firstName: serverUser.firstName || current['firstName'],
+                lastName: serverUser.lastName || current['lastName'],
+                username: serverUser.username || current['username'],
+                email: serverUser.email || current['email'],
+                mobile: serverUser.mobile || current['mobile'],
+                alternateNumber: serverUser.alternateNumber || '',
+                avatar: serverUser.avatarUrl || serverUser.imageURL || current['avatar'],
+                status: (serverUser.status || current['status'] || 'offline').toLowerCase(),
+                designation: serverUser.designation || '',
+                departmentId: serverUser.departmentId ?? null,
+                employmentType: serverUser.employmentType || '',
+                joiningDate: serverUser.joiningDate || '',
+                gender: serverUser.gender || '',
+                city: serverUser.city || '',
+                state: serverUser.state || '',
+                country: serverUser.country || '',
+                address: serverUser.address || '',
+                isOrganizationAdmin: Boolean(serverUser.isOrganizationAdmin),
+                isActive: serverUser.isActive ?? true,
+                createdAt: serverUser.createdAt || serverUser.createdOn || null
+            });
+        }).catch(() => {
+            this.isLoadingProfileDetail.set(false);
+        });
+    }
+
+    closePeerProfilePanel(): void {
+        this.showUserProfilePanel.set(false);
     }
 
     sendMessage() {
